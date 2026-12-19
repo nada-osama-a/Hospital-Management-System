@@ -5,12 +5,14 @@ import model.Invoice;
 import model.Payment;
 import model.InvoiceStatus;
 
+import patterns.proxy.ReportAccess;
+
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
-public class ReportService {
+public class ReportService implements ReportAccess{
    private final PharmacyService pharmacyService;
     private final BillingService billingService;
 

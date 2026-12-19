@@ -1,20 +1,27 @@
 package model;
 
 import java.math.BigDecimal;
+import patterns.composite.InvoiceComponent;
 
-public class InvoiceItem { // represents one charge (medicine or service) on an invoice
-    private String description;
-    private int quantity;
-    private BigDecimal unitPrice;
+public final class InvoiceItem implements InvoiceComponent {
 
-    public InvoiceItem(String description , int quantity , BigDecimal unitPrice) {
+    private final String description;
+    private final int quantity;
+    private final BigDecimal unitPrice;
 
-        if(description == null || description.trim().isEmpty())
-            throw new IllegalArgumentException("Description cannot be null or empty.");
+    public InvoiceItem(String description, int quantity,
+                       BigDecimal unitPrice) {
 
-        if(quantity <= 0)
-            throw new IllegalArgumentException("Quantity must be positive.");
-        if (unitPrice == null || unitPrice.compareTo(BigDecimal.ZERO) < 0)
+        if (description == null || description.trim().isEmpty())
+            throw new IllegalArgumentException(
+                "Description cannot be null or empty.");
+
+        if (quantity <= 0)
+            throw new IllegalArgumentException(
+                "Quantity must be positive.");
+
+        if (unitPrice == null ||
+            unitPrice.compareTo(BigDecimal.ZERO) < 0)
             throw new IllegalArgumentException("Invalid unit price.");
 
         this.description = description;
@@ -24,6 +31,11 @@ public class InvoiceItem { // represents one charge (medicine or service) on an 
 
     public BigDecimal getLineTotal() {
         return unitPrice.multiply(BigDecimal.valueOf(quantity));
+    }
+
+    @Override
+    public BigDecimal getTotal() {
+        return getLineTotal();
     }
 
     public String getDescription() {
@@ -37,25 +49,4 @@ public class InvoiceItem { // represents one charge (medicine or service) on an 
     public int getQuantity() {
         return quantity;
     }
-
-    public void setDescription(String description) {
-        if (description == null || description.trim().isEmpty())
-            throw new IllegalArgumentException("Invalid description.");
-        this.description = description;
-    }
-
-    public void setQuantity(int quantity) {
-        if (quantity <= 0)
-            throw new IllegalArgumentException("Quantity must be positive.");
-        this.quantity = quantity;
-    }
-
-    public void setUnitPrice(BigDecimal unitPrice) {
-        if (unitPrice == null || unitPrice.compareTo(BigDecimal.ZERO) < 0)
-            throw new IllegalArgumentException("Invalid price.");
-        this.unitPrice = unitPrice;
-    }
-
-
-
 }

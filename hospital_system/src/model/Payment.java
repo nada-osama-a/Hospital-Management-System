@@ -3,12 +3,12 @@ package model;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
-public class Payment { // records eac payment made by the patient
-    private int paymentId;
-    private int invoiceId;
-    private BigDecimal amount;
-    private LocalDateTime date;
-    private String paymentMethod;
+public final class Payment { // records each payment made by the patient
+    private final int paymentId;
+    private final int invoiceId;
+    private final BigDecimal amount;
+    private final LocalDateTime date;
+    private final String paymentMethod;
 
     public Payment(int paymentId, int invoiceId,
                    BigDecimal amount, String paymentMethod) {
@@ -47,11 +47,5 @@ public class Payment { // records eac payment made by the patient
 
     public String getPaymentMethod() {
         return paymentMethod;
-    }
-
-    public void setPaymentMethod(String paymentMethod) {
-        if (paymentMethod == null || paymentMethod.trim().isEmpty())
-            throw new IllegalArgumentException("Invalid payment method.");
-        this.paymentMethod = paymentMethod;
     }
 }
