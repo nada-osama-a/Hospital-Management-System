@@ -5,13 +5,16 @@ import model.Appointment;
 import model.AppointmentStatus;
 import model.Consultation;
 import model.Doctor;
+import model.MedicalTestRequest;
 import model.Patient;
 import model.PatientQueueStatus;
 import model.Prescription;
 import model.QueueEntry;
 import model.Receptionist;
 import model.Role;
+import model.TestStatus;
 import model.User;
+import model.VitalSigns;
 import model.WorkSchedule;
 
 import exception.HospitalException;
@@ -221,6 +224,42 @@ public class ConsultationServiceTest {
         check(doctorConsults.size() >= 1, "consultations by doctor");
         List<Prescription> rxList = consultationService.getPrescriptionsByConsultation(consultation.getId());
         check(rxList.size() >= 1, "prescriptions by consultation");
+
+        // Vital signs record
+        LocalDateTime vsTime = LocalDateTime.of(2027, Month.JANUARY, 4, 10, 30);
+        VitalSigns vs = new VitalSigns(36.5, 120, 80, 72, 16, 98, 70.0, vsTime);
+        consultationService.recordVitalSigns(consultation.getId(), vs);
+        Consultation reloaded = consultationService.findConsultationById(consultation.getId());
+        check(reloaded.getVitalSigns() != null, "recordVitalSigns stored");
+        check(reloaded.getVitalSigns().getOxygenSaturation() == 98,
+                "recordVitalSigns oxygenSaturation");
+
+        // Record vitals on non-existent consultation
+        expectValidation(() -> consultationService.recordVitalSigns("NOPE", vs),
+                "recordVitalSigns non-existent consultation throws");
+
+        // Request test
+        MedicalTestRequest tr = consultationService.requestTest(
+                consultation.getId(), "Blood Test", "Fasting");
+        check(tr.getStatus() == TestStatus.REQUESTED, "requestTest status REQUESTED");
+        check(tr.getConsultationId().equals(consultation.getId()),
+                "requestTest consultation link");
+        Consultation reloaded2 = consultationService.findConsultationById(consultation.getId());
+        check(reloaded2.getMedicalTestRequests().size() == 1, "requestTest stored");
+
+        // Request test on non-existent consultation
+        expectValidation(() -> consultationService.requestTest("NOPE", "X", null),
+                "requestTest non-existent consultation throws");
+
+        // Cancel test
+        consultationService.cancelTest(tr.getId());
+        Consultation reloaded3 = consultationService.findConsultationById(consultation.getId());
+        check(reloaded3.getMedicalTestRequests().get(0).getStatus() == TestStatus.CANCELLED,
+                "cancelTest status CANCELLED");
+
+        // Cancel non-existent test
+        expectValidation(() -> consultationService.cancelTest("NOPE"),
+                "cancelTest non-existent test throws");
 
         System.out.println("ConsultationServiceTest results: passed=" + passed + " failed=" + failed);
         if (failed > 0) System.exit(1);

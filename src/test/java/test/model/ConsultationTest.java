@@ -1,7 +1,12 @@
 package test.model;
 
+import exception.ValidationException;
+
 import model.Consultation;
+import model.MedicalTestRequest;
 import model.Prescription;
+import model.TestStatus;
+import model.VitalSigns;
 
 import java.time.LocalDateTime;
 
@@ -15,12 +20,17 @@ public class ConsultationTest {
         else { failed++; System.out.println("  FAIL: " + message); }
     }
 
+    private static void expectValidation(Runnable action, String message) {
+        try { action.run(); failed++; System.out.println("  FAIL: " + message + " (no exception)"); }
+        catch (Exception e) { passed++; System.out.println("  PASS: " + message); }
+    }
+
     private static void expectIllegal(Runnable action, String message) {
         try { action.run(); failed++; System.out.println("  FAIL: " + message + " (no exception)"); }
         catch (IllegalArgumentException e) { passed++; System.out.println("  PASS: " + message); }
     }
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         System.out.println("ConsultationTest");
 
         Consultation c = new Consultation("C1", "A1", "P1", "DOC1",
@@ -70,6 +80,33 @@ public class ConsultationTest {
         Consultation c2 = new Consultation("C1", "A9", "P9", "D9", "x", "y", 1.0);
         check(c.equals(c2), "equals by id");
         check(c.hashCode() == c2.hashCode(), "hashCode by id");
+
+        // VitalSigns nullable (loaded old data without vitals)
+        check(c.getVitalSigns() == null, "consultation without vitals is null");
+        LocalDateTime vsTime = LocalDateTime.now();
+        VitalSigns vs = new VitalSigns(36.5, 120, 80, 72, 16, 98, 70.0, vsTime);
+        c.setVitalSigns(vs);
+        check(c.getVitalSigns() != null, "setVitalSigns stores vitals");
+        check(c.getVitalSigns().getHeartRate() == 72, "getVitalSigns content");
+
+        // MedicalTestRequests
+        check(c.getMedicalTestRequests().isEmpty(), "no test requests initially");
+        MedicalTestRequest tr = new MedicalTestRequest("T1", "C1", "Blood Test",
+                null, TestStatus.REQUESTED, vsTime);
+        c.addMedicalTestRequest(tr);
+        check(c.getMedicalTestRequests().size() == 1, "addMedicalTestRequest size 1");
+        c.removeMedicalTestRequest("T1");
+        check(c.getMedicalTestRequests().isEmpty(), "removeMedicalTestRequest empty");
+        c.addMedicalTestRequest(tr);
+        c.getMedicalTestRequests().clear();
+        check(c.getMedicalTestRequests().size() == 1, "getMedicalTestRequests returns copy");
+
+        try {
+            c.addMedicalTestRequest(null);
+            failed++; System.out.println("  FAIL: addMedicalTestRequest null throws");
+        } catch (IllegalArgumentException e) {
+            passed++; System.out.println("  PASS: addMedicalTestRequest null throws");
+        }
 
         System.out.println("ConsultationTest results: passed=" + passed + " failed=" + failed);
         if (failed > 0) System.exit(1);

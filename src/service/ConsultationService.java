@@ -8,12 +8,15 @@ import model.Appointment;
 import model.AppointmentStatus;
 import model.Consultation;
 import model.InvoiceItem;
+import model.MedicalTestRequest;
 import model.Patient;
 import model.PatientQueueStatus;
 import model.Prescription;
 import model.QueueEntry;
 import model.Role;
+import model.TestStatus;
 import model.User;
+import model.VitalSigns;
 import model.Doctor;
 
 import repository.AppointmentRepository;
@@ -277,6 +280,94 @@ public class ConsultationService {
         }
 
         return prescription;
+    }
+
+    public void recordVitalSigns(String consultationId, VitalSigns vitalSigns)
+            throws HospitalException {
+
+        Validator.requireText(consultationId, "Consultation ID");
+
+        if (vitalSigns == null) {
+            throw new ValidationException("Vital signs cannot be null.");
+        }
+
+        Consultation consultation = findConsultationById(consultationId);
+
+        consultation.setVitalSigns(vitalSigns);
+
+        try {
+            consultationRepository.update(consultation);
+        } catch (Exception e) {
+            consultation.setVitalSigns(null);
+            throw new HospitalException(
+                    "Failed to record vital signs: " + e.getMessage(), e);
+        }
+    }
+
+    public MedicalTestRequest requestTest(String consultationId, String testName,
+                                          String notes)
+            throws HospitalException {
+
+        Validator.requireText(consultationId, "Consultation ID");
+        Validator.requireText(testName, "Test name");
+
+        Consultation consultation = findConsultationById(consultationId);
+
+        MedicalTestRequest request = new MedicalTestRequest(
+                UUID.randomUUID().toString(),
+                consultationId,
+                testName,
+                notes,
+                TestStatus.REQUESTED,
+                LocalDateTime.now()
+        );
+
+        consultation.addMedicalTestRequest(request);
+
+        try {
+            consultationRepository.update(consultation);
+        } catch (Exception e) {
+            consultation.removeMedicalTestRequest(request.getId());
+            throw new HospitalException(
+                    "Failed to request test: " + e.getMessage(), e);
+        }
+
+        return request;
+    }
+
+    public void cancelTest(String testId) throws HospitalException {
+
+        Validator.requireText(testId, "Test ID");
+
+        Consultation target = null;
+        MedicalTestRequest targetRequest = null;
+        for (Consultation c : consultationRepository.findAll()) {
+            for (MedicalTestRequest r : c.getMedicalTestRequests()) {
+                if (r.getId().equals(testId)) {
+                    target = c;
+                    targetRequest = r;
+                    break;
+                }
+            }
+            if (target != null) {
+                break;
+            }
+        }
+
+        if (target == null) {
+            throw new ValidationException("Test request not found.");
+        }
+
+        TestStatus previous = targetRequest.getStatus();
+        targetRequest.setStatus(TestStatus.CANCELLED);
+
+        try {
+            consultationRepository.update(target);
+        } catch (Exception e) {
+            targetRequest.setStatus(previous);
+            throw new HospitalException(
+                    "Failed to cancel test: " + e.getMessage(), e);
+        }
     }
 
     // ---- Facade: complete the consultation (queue + appointment) ----

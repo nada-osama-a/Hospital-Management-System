@@ -20,6 +20,8 @@ public class Consultation implements Serializable, Identifiable<String> {
     private String notes;
     private double consultationFee;
     private List<Prescription> prescriptions;
+    private VitalSigns vitalSigns;
+    private List<MedicalTestRequest> medicalTestRequests;
     private LocalDateTime createdAt;
 
     public Consultation(String id, String appointmentId, String patientId,
@@ -63,6 +65,7 @@ public class Consultation implements Serializable, Identifiable<String> {
         this.notes = notes.trim();
         this.consultationFee = consultationFee;
         this.prescriptions = new ArrayList<>();
+        this.medicalTestRequests = new ArrayList<>();
         this.createdAt = LocalDateTime.now();
     }
 
@@ -135,6 +138,29 @@ public class Consultation implements Serializable, Identifiable<String> {
 
     public void removePrescription(String prescriptionId) {
         prescriptions.removeIf(p -> p.getId().equals(prescriptionId));
+    }
+
+    public VitalSigns getVitalSigns() {
+        return vitalSigns;
+    }
+
+    public void setVitalSigns(VitalSigns vitalSigns) {
+        this.vitalSigns = vitalSigns;
+    }
+
+    public List<MedicalTestRequest> getMedicalTestRequests() {
+        return new ArrayList<>(medicalTestRequests);
+    }
+
+    public void addMedicalTestRequest(MedicalTestRequest request) {
+        if (request == null) {
+            throw new IllegalArgumentException("Test request cannot be null.");
+        }
+        medicalTestRequests.add(request);
+    }
+
+    public void removeMedicalTestRequest(String requestId) {
+        medicalTestRequests.removeIf(r -> r.getId().equals(requestId));
     }
 
     public LocalDateTime getCreatedAt() {
