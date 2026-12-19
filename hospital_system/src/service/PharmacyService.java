@@ -91,6 +91,10 @@ public class PharmacyService { // final because pharmacyService should keep usin
             throw new IllegalArgumentException("Medication not found.");
         }
 
+        if (medication.isExpired()) {
+            return 0; // expired stock cannot be dispensed
+        }
+
         int availableQuantity = medication.getQuantity();
 
         // No stock available
@@ -109,7 +113,7 @@ public class PharmacyService { // final because pharmacyService should keep usin
                 availableQuantity);
 
         // Deduct the dispensed quantity from inventory
-        medication.setQuantity(availableQuantity - dispensedQuantity);
+        medication.deduct(dispensedQuantity);
 
         return dispensedQuantity;
     }

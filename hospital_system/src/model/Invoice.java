@@ -3,12 +3,17 @@ package model;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
-import model.InvoiceStatus;
 
-public class Invoice { // collects all charges and calculates the bill
+import patterns.composite.InvoiceComponent;
+import patterns.pricing.DiscountStrategy;
+import patterns.pricing.NoDiscount;
+
+public class Invoice {
+
     private int invoiceId;
     private String patientId;
-    private List<InvoiceItem> items;
+
+    private List<InvoiceComponent> items;
 
     private BigDecimal subtotal;
     private BigDecimal discount;
@@ -16,6 +21,8 @@ public class Invoice { // collects all charges and calculates the bill
     private BigDecimal paidAmount;
 
     private InvoiceStatus status;
+
+    private DiscountStrategy discountStrategy = new NoDiscount();
 
     public Invoice(int invoiceId, String patientId) {
 
@@ -38,56 +45,81 @@ public class Invoice { // collects all charges and calculates the bill
         this.status = InvoiceStatus.UNPAID;
     }
 
-    public void addItem(InvoiceItem item) {
+    // Accepts an individual item or a group
+    public void addItem(InvoiceComponent item) {
+
         if (item == null)
             throw new IllegalArgumentException("Item cannot be null.");
 
+        if (paidAmount.compareTo(BigDecimal.ZERO) > 0)
+            throw new IllegalStateException(
+                "Cannot modify invoice after receiving payment.");
+
         items.add(item);
-        calculateTotals();
+
+        try {
+            calculateTotals(discountStrategy);
+        } catch (RuntimeException e) {
+            // Undo the add so the invoice never keeps an item
+            // that its totals do not include
+            items.remove(items.size() - 1);
+            throw e;
+        }
     }
 
-    private void calculateTotals() { 
-        subtotal = BigDecimal.ZERO;
+    // Computes everything first and changes the invoice only at the end,
+    // so a failure part-way leaves the old values untouched
+    private void calculateTotals(DiscountStrategy strategy) {
 
-        for (InvoiceItem item : items) {
-            subtotal = subtotal.add(item.getLineTotal());
+        BigDecimal newSubtotal = BigDecimal.ZERO;
+
+        for (InvoiceComponent item : items) {
+            newSubtotal = newSubtotal.add(item.getTotal());
         }
 
-        if (discount.compareTo(subtotal) > 0) {
-            discount = subtotal;
-        }
+        BigDecimal newDiscount = strategy.calculateDiscount(newSubtotal);
 
-        total = subtotal.subtract(discount);
-        updateStatus();
-
-    }
-
-    public void setDiscount(BigDecimal discount) {
-
-        if (discount == null ||
-                discount.compareTo(BigDecimal.ZERO) < 0) {
+        if (newDiscount == null ||
+                newDiscount.compareTo(BigDecimal.ZERO) < 0)
             throw new IllegalArgumentException("Invalid discount.");
-        }
 
-        this.discount = discount;
-        calculateTotals();
+        // Discount cannot exceed subtotal
+        newDiscount = newDiscount.min(newSubtotal);
+
+        subtotal = newSubtotal;
+        discount = newDiscount;
+        total = newSubtotal.subtract(newDiscount);
+
+        updateStatus();
     }
 
-    public void recordPayment(BigDecimal amount) { // updates how much a patient has paid toward an invoice
+    public void setDiscountStrategy(DiscountStrategy strategy) {
 
-        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+        if (strategy == null)
+            throw new IllegalArgumentException(
+                "Discount strategy cannot be null.");
+
+        if (paidAmount.compareTo(BigDecimal.ZERO) > 0)
+            throw new IllegalStateException(
+                "Cannot change discount after receiving payment.");
+
+        calculateTotals(strategy);       // throws before anything changes
+        this.discountStrategy = strategy; // only stored once it worked
+    }
+
+    public void recordPayment(BigDecimal amount) {
+
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0)
             throw new IllegalArgumentException("Payment must be positive.");
-        }
 
         BigDecimal remaining = getRemainingBalance();
 
-        if (amount.compareTo(remaining) > 0) { // a patient can't pay more than what they owe
+        if (amount.compareTo(remaining) > 0)
             throw new IllegalArgumentException(
-                "Payment exceeds the remaining balance."
-            );
-        }
+                "Payment exceeds the remaining balance.");
 
         paidAmount = paidAmount.add(amount);
+
         updateStatus();
     }
 
@@ -95,8 +127,10 @@ public class Invoice { // collects all charges and calculates the bill
 
         if (paidAmount.compareTo(BigDecimal.ZERO) == 0) {
             status = InvoiceStatus.UNPAID;
+
         } else if (paidAmount.compareTo(total) < 0) {
             status = InvoiceStatus.PARTIALLY_PAID;
+
         } else {
             status = InvoiceStatus.PAID;
         }
@@ -114,7 +148,7 @@ public class Invoice { // collects all charges and calculates the bill
         return patientId;
     }
 
-    public List<InvoiceItem> getItems() {
+    public List<InvoiceComponent> getItems() {
         return new ArrayList<>(items);
     }
 

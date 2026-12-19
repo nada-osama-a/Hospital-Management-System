@@ -3,8 +3,10 @@ package service;
 import model.Invoice;
 import model.InvoiceItem;
 import model.Payment;
-//import patterns.pricing.DiscountStrategy;
+
 import patterns.pricing.DiscountStrategy;
+import util.InvoiceNumberGenerator;
+import patterns.composite.InvoiceComponent;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -16,9 +18,8 @@ public class BillingService {
     private final Map<Integer, Invoice> invoices = new HashMap<>();
     private final List<Payment> payments = new ArrayList<>();
 
-    private int nextInvoiceId = 1;
+    private final InvoiceNumberGenerator invoiceNumberGenerator = new InvoiceNumberGenerator();
     private int nextPaymentId = 1;
-
 
     public Invoice createInvoice(String patientId) {
 
@@ -26,14 +27,18 @@ public class BillingService {
             throw new IllegalArgumentException("Patient ID is required.");
         }
 
-        Invoice invoice = new Invoice(nextInvoiceId++, patientId);
+        int invoiceId = invoiceNumberGenerator.generateNextNumber();
+        
+        Invoice invoice = new Invoice(invoiceId, patientId);
 
         invoices.put(invoice.getInvoiceId(), invoice);
 
         return invoice;
     }
 
-    public void addItemToInvoice(int invoiceId, InvoiceItem item) {
+    public void addItemToInvoice(
+            int invoiceId,
+            InvoiceComponent item) {
 
         Invoice invoice = findInvoiceById(invoiceId);
 
@@ -42,12 +47,8 @@ public class BillingService {
         }
 
         if (item == null) {
-            throw new IllegalArgumentException("Invoice item cannot be null.");
-        }
-
-        if (invoice.getPaidAmount().compareTo(BigDecimal.ZERO) > 0) {
-            throw new IllegalStateException(
-                    "Cannot modify an invoice after receiving payment.");
+            throw new IllegalArgumentException(
+                    "Invoice item cannot be null.");
         }
 
         invoice.addItem(item);
@@ -73,14 +74,13 @@ public class BillingService {
                     "Cannot change discount after receiving payment.");
         }
 
-        BigDecimal discount =
-                discountStrategy.calculateDiscount(invoice.getSubtotal());
+        BigDecimal discount = discountStrategy.calculateDiscount(invoice.getSubtotal());
 
         if (discount == null || discount.compareTo(BigDecimal.ZERO) < 0) {
             throw new IllegalArgumentException("Invalid discount.");
         }
 
-        invoice.setDiscount(discount);
+        invoice.setDiscountStrategy(discountStrategy);
     }
 
     public Payment recordPayment(
@@ -104,8 +104,7 @@ public class BillingService {
                 nextPaymentId,
                 invoiceId,
                 amount,
-                paymentMethod
-        );
+                paymentMethod);
 
         // Update the invoice balance and status
         invoice.recordPayment(amount);

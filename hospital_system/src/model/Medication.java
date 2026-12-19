@@ -16,8 +16,8 @@ public class Medication { // stores information about a medication in the hospit
     private LocalDate expiryDate;
 
     public Medication(String medicationId, String name,
-                      BigDecimal price, int quantity,
-                      int reorderLevel, LocalDate expiryDate) {
+            BigDecimal price, int quantity,
+            int reorderLevel, LocalDate expiryDate) {
 
         if (medicationId == null || medicationId.trim().isEmpty() || name == null || name.trim().isEmpty())
             throw new IllegalArgumentException("Invalid medication details.");
@@ -82,10 +82,18 @@ public class Medication { // stores information about a medication in the hospit
         this.price = price;
     }
 
-    public void setQuantity(int quantity) {
-        if (quantity < 0)
-            throw new IllegalArgumentException("Quantity cannot be negative.");
-        this.quantity = quantity;
+    public void addStock(int amount) {
+        if (amount <= 0)
+            throw new IllegalArgumentException("Amount to add must be positive.");
+        quantity += amount;
+    }
+
+    public void deduct(int amount) {
+        if (amount <= 0)
+            throw new IllegalArgumentException("Amount to deduct must be positive.");
+        if (amount > quantity)
+            throw new IllegalArgumentException("Not enough stock.");
+        quantity -= amount;
     }
 
     public void setReorderLevel(int reorderLevel) {
@@ -97,4 +105,9 @@ public class Medication { // stores information about a medication in the hospit
     public void setExpiryDate(LocalDate expiryDate) {
         this.expiryDate = expiryDate;
     }
+
+    public boolean isExpired() {
+        return expiryDate != null && expiryDate.isBefore(LocalDate.now());
+    }
+
 }
