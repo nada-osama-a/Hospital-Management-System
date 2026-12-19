@@ -18,9 +18,8 @@ public class WorkSchedule implements Serializable {
                         LocalTime startTime,
                         LocalTime endTime) {
 
-        this.workingDays = new HashSet<>(workingDays);
-        this.startTime = startTime;
-        this.endTime = endTime;
+        setWorkingDays(workingDays);
+        setHours(startTime, endTime);
     }
 
     public Set<DayOfWeek> getWorkingDays() {
@@ -40,15 +39,36 @@ public class WorkSchedule implements Serializable {
     }
 
     public boolean isWithinWorkingHours(LocalTime time) {
+        if (time == null) {
+            return false;
+        }
+
         return !time.isBefore(startTime)
                 && time.isBefore(endTime);
     }
 
     public void setWorkingDays(Set<DayOfWeek> days) {
+
+        if (days == null || days.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "At least one working day must be selected.");
+        }
+
         workingDays = new HashSet<>(days);
     }
 
     public void setHours(LocalTime start, LocalTime end) {
+
+        if (start == null || end == null) {
+            throw new IllegalArgumentException(
+                    "Working hours cannot be null.");
+        }
+
+        if (!start.isBefore(end)) {
+            throw new IllegalArgumentException(
+                    "Start time must be before end time.");
+        }
+
         startTime = start;
         endTime = end;
     }

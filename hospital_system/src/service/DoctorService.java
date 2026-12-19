@@ -7,6 +7,7 @@ import model.Doctor;
 import model.User;
 import model.Role;
 import model.Department;
+import model.WorkSchedule;
 
 import repository.UserRepository;
 import repository.DepartmentRepository;
@@ -78,7 +79,6 @@ public class DoctorService {
             throw new ValidationException("Username already exists.");
         }
 
-        // Store doctor inside UserRepository
         userRepository.save(doctor);
     }
 
@@ -90,7 +90,8 @@ public class DoctorService {
 
         validateDoctor(doctor);
 
-        Doctor existingDoctor = findDoctorById(doctor.getId());
+        // Make sure doctor exists
+        findDoctorById(doctor.getId());
 
         User existingUsername =
                 userRepository.findByUsername(doctor.getUsername());
@@ -124,6 +125,8 @@ public class DoctorService {
 
         authService.requireRole(actor, Role.ADMIN);
 
+        Validator.requireText(departmentId, "Department ID");
+
         Doctor doctor = findDoctorById(doctorId);
 
         Department department = departmentRepository
@@ -142,7 +145,7 @@ public class DoctorService {
 
     // Update doctor's working schedule
     public void updateSchedule(User actor, String doctorId,
-                               model.WorkSchedule schedule)
+                              WorkSchedule schedule)
             throws HospitalException {
 
         authService.requireRole(actor, Role.ADMIN);
@@ -228,7 +231,16 @@ public class DoctorService {
     public boolean isWorkingOn(String doctorId, DayOfWeek day)
             throws HospitalException {
 
+        if (day == null) {
+            throw new ValidationException("Day cannot be null.");
+        }
+
         Doctor doctor = findDoctorById(doctorId);
+
+        if (doctor.getWorkSchedule() == null) {
+            throw new ValidationException(
+                    "Doctor has no working schedule.");
+        }
 
         return doctor.getWorkSchedule().isWorkingOn(day);
     }
@@ -238,7 +250,16 @@ public class DoctorService {
             String doctorId, LocalTime time)
             throws HospitalException {
 
+        if (time == null) {
+            throw new ValidationException("Time cannot be null.");
+        }
+
         Doctor doctor = findDoctorById(doctorId);
+
+        if (doctor.getWorkSchedule() == null) {
+            throw new ValidationException(
+                    "Doctor has no working schedule.");
+        }
 
         return doctor.getWorkSchedule()
                 .isWithinWorkingHours(time);
