@@ -6,6 +6,9 @@ import model.Role;
 import service.UserService;
 import service.DoctorService;
 import service.DepartmentService;
+import service.PatientQueueService;
+import service.ConsultationService;
+import service.PharmacyService;
 
 import factory.UserFactory;
 
@@ -21,6 +24,10 @@ public class DashboardFrame extends JFrame {
     private DepartmentService departmentService;
     private UserFactory userFactory;
 
+    private PatientQueueService patientQueueService;
+    private ConsultationService consultationService;
+    private PharmacyService pharmacyService;
+
     private CardLayout cardLayout;
     private JPanel contentPanel;
 
@@ -29,13 +36,19 @@ public class DashboardFrame extends JFrame {
             UserService userService,
             DoctorService doctorService,
             DepartmentService departmentService,
-            UserFactory userFactory) {
+            UserFactory userFactory,
+            PatientQueueService patientQueueService,
+            ConsultationService consultationService,
+            PharmacyService pharmacyService) {
 
         this.loggedInUser = user;
         this.userService = userService;
         this.doctorService = doctorService;
         this.departmentService = departmentService;
         this.userFactory = userFactory;
+        this.patientQueueService = patientQueueService;
+        this.consultationService = consultationService;
+        this.pharmacyService = pharmacyService;
 
         setTitle("Hospital Management System");
         setSize(1100, 700);
@@ -89,6 +102,46 @@ public class DashboardFrame extends JFrame {
                             departmentService
                     ),
                     "DEPARTMENTS"
+            );
+        }
+
+        // ================= MEMBER 3 PANELS =================
+
+        if (loggedInUser.getRole() == Role.ADMIN
+                || loggedInUser.getRole() == Role.DOCTOR
+                || loggedInUser.getRole() == Role.RECEPTIONIST) {
+
+            contentPanel.add(
+                    new PatientQueuePanel(
+                            loggedInUser,
+                            patientQueueService,
+                            doctorService
+                    ),
+                    "PATIENT_QUEUE"
+            );
+
+            contentPanel.add(
+                    new AppointmentPanel(
+                            loggedInUser,
+                            consultationService,
+                            doctorService
+                    ),
+                    "APPOINTMENTS"
+            );
+        }
+
+        if (loggedInUser.getRole() == Role.ADMIN
+                || loggedInUser.getRole() == Role.DOCTOR) {
+
+            contentPanel.add(
+                    new ConsultationPanel(
+                            loggedInUser,
+                            consultationService,
+                            patientQueueService,
+                            doctorService,
+                            pharmacyService
+                    ),
+                    "CONSULTATIONS"
             );
         }
 
@@ -169,6 +222,47 @@ public class DashboardFrame extends JFrame {
                     "Department Management",
                     "DEPARTMENTS"
             );
+        }
+
+        // ================= MEMBER 3: PATIENT CARE =================
+
+        if (loggedInUser.getRole() == Role.ADMIN
+                || loggedInUser.getRole() == Role.DOCTOR
+                || loggedInUser.getRole() == Role.RECEPTIONIST) {
+
+            JLabel careLabel = new JLabel("PATIENT CARE");
+
+            careLabel.setForeground(Color.LIGHT_GRAY);
+
+            careLabel.setBorder(
+                    BorderFactory.createEmptyBorder(
+                            25, 10, 10, 10
+                    )
+            );
+
+            sidebar.add(careLabel);
+
+            addSidebarButton(
+                    sidebar,
+                    "Patient Queue",
+                    "PATIENT_QUEUE"
+            );
+
+            addSidebarButton(
+                    sidebar,
+                    "Appointments",
+                    "APPOINTMENTS"
+            );
+
+            if (loggedInUser.getRole() == Role.ADMIN
+                    || loggedInUser.getRole() == Role.DOCTOR) {
+
+                addSidebarButton(
+                        sidebar,
+                        "Consultations",
+                        "CONSULTATIONS"
+                );
+            }
         }
 
         sidebar.add(Box.createVerticalGlue());

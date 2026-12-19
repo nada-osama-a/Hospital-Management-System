@@ -1,0 +1,338 @@
+package service;
+
+import exception.HospitalException;
+import exception.UnauthorizedAccessException;
+import exception.ValidationException;
+
+import model.Patient;
+import model.PatientQueueStatus;
+import model.QueueEntry;
+import model.Role;
+import model.User;
+
+import repository.PatientRepository;
+import repository.QueueEntryRepository;
+
+import patterns.observer.QueueObserver;
+import util.Validator;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+public class PatientQueueService {
+
+    private final PatientRepository patientRepository;
+    private final QueueEntryRepository queueEntryRepository;
+    private final DoctorService doctorService;
+    private final AuthService authService;
+
+    private final List<QueueEntry> queue = new ArrayList<>();
+    private final List<QueueObserver> observers = new ArrayList<>();
+
+    public PatientQueueService(PatientRepository patientRepository,
+                               QueueEntryRepository queueEntryRepository,
+                               DoctorService doctorService,
+                               AuthService authService) {
+
+        this.patientRepository = patientRepository;
+        this.queueEntryRepository = queueEntryRepository;
+        this.doctorService = doctorService;
+        this.authService = authService;
+
+        loadQueueFromPersistence();
+    }
+
+    // ---- Observer pattern (Subject) ----
+
+    public void registerObserver(QueueObserver observer) {
+        if (observer == null) {
+            throw new IllegalArgumentException("Observer cannot be null.");
+        }
+        observers.add(observer);
+    }
+
+    public void removeObserver(QueueObserver observer) {
+        observers.remove(observer);
+    }
+
+    private void notifyObservers() {
+        List<QueueEntry> snapshot = new ArrayList<>(queue);
+        for (QueueObserver observer : observers) {
+            observer.onQueueUpdated(snapshot);
+        }
+    }
+
+    // ---- Queue operations ----
+
+    public void loadQueueFromPersistence() {
+        try {
+            queue.clear();
+            queue.addAll(queueEntryRepository.findAll());
+        } catch (Exception e) {
+            // Start with an empty queue if persistence is unavailable
+            queue.clear();
+        }
+    }
+
+    public QueueEntry addToQueue(User actor, String patientId, String doctorId)
+            throws HospitalException {
+
+        authService.requireRole(actor, Role.ADMIN, Role.DOCTOR, Role.RECEPTIONIST);
+
+        Validator.requireText(patientId, "Patient ID");
+        Validator.requireText(doctorId, "Doctor ID");
+
+        Patient patient = patientRepository.findById(patientId)
+                .orElseThrow(() -> new ValidationException("Patient not found."));
+
+        if (!patient.isActive()) {
+            throw new ValidationException("Patient is not active.");
+        }
+
+        doctorService.findDoctorById(doctorId); // validates doctor exists
+
+        if (hasWaitingEntryFor(patientId, doctorId)) {
+            throw new ValidationException(
+                    "Patient is already waiting in this doctor's queue.");
+        }
+
+        QueueEntry entry = new QueueEntry(
+                UUID.randomUUID().toString(),
+                patient,
+                doctorId
+        );
+
+        queue.add(entry);
+
+        try {
+            queueEntryRepository.save(entry);
+        } catch (Exception e) {
+            queue.remove(entry);
+            throw new HospitalException("Failed to save queue entry: " + e.getMessage(), e);
+        }
+
+        notifyObservers();
+        return entry;
+    }
+
+    // Register a new patient and add them to the queue in one step
+    public QueueEntry registerAndQueue(User actor, String patientId, String name,
+                                       String phone, String gender,
+                                       String doctorId)
+            throws HospitalException {
+
+        authService.requireRole(actor, Role.ADMIN, Role.DOCTOR, Role.RECEPTIONIST);
+
+        Validator.requireText(patientId, "Patient ID");
+        Validator.requireText(name, "Name");
+        Validator.requireText(phone, "Phone");
+        Validator.requireText(doctorId, "Doctor ID");
+
+        if (patientRepository.findById(patientId).isPresent()) {
+            throw new ValidationException("Patient ID already exists.");
+        }
+
+        doctorService.findDoctorById(doctorId);
+
+        if (hasWaitingEntryFor(patientId, doctorId)) {
+            throw new ValidationException(
+                    "Patient is already waiting in this doctor's queue.");
+        }
+
+        Patient patient = new Patient(patientId, name, phone, gender, null, null);
+        patientRepository.save(patient);
+
+        QueueEntry entry = new QueueEntry(
+                UUID.randomUUID().toString(),
+                patient,
+                doctorId
+        );
+
+        queue.add(entry);
+
+        try {
+            queueEntryRepository.save(entry);
+        } catch (Exception e) {
+            queue.remove(entry);
+            try {
+                patientRepository.delete(patientId);
+            } catch (Exception ignored) {
+            }
+            throw new HospitalException("Failed to save queue entry: " + e.getMessage(), e);
+        }
+
+        notifyObservers();
+        return entry;
+    }
+
+    public QueueEntry callNext(User actor, String doctorId)
+            throws HospitalException {
+
+        authService.requireRole(actor, Role.ADMIN, Role.DOCTOR, Role.RECEPTIONIST);
+
+        Validator.requireText(doctorId, "Doctor ID");
+
+        doctorService.findDoctorById(doctorId);
+
+        QueueEntry next = queue.stream()
+                .filter(entry -> doctorId.equals(entry.getDoctorId()))
+                .filter(QueueEntry::isWaiting)
+                .findFirst()
+                .orElseThrow(() -> new ValidationException(
+                        "No waiting patients in this doctor's queue."));
+
+        next.setStatus(PatientQueueStatus.IN_CONSULTATION);
+        next.setCalledAt(java.time.LocalDateTime.now());
+
+        try {
+            queueEntryRepository.update(next);
+        } catch (Exception e) {
+            next.setStatus(PatientQueueStatus.WAITING);
+            next.setCalledAt(null);
+            throw new HospitalException("Failed to call next patient: " + e.getMessage(), e);
+        }
+
+        notifyObservers();
+        return next;
+    }
+
+    public void completeEntry(User actor, String entryId)
+            throws HospitalException {
+
+        authService.requireRole(actor, Role.ADMIN, Role.DOCTOR, Role.RECEPTIONIST);
+
+        Validator.requireText(entryId, "Entry ID");
+
+        QueueEntry entry = findEntryById(entryId);
+
+        if (entry.isCompleted()) {
+            throw new ValidationException("Queue entry is already completed.");
+        }
+
+        entry.setStatus(PatientQueueStatus.COMPLETED);
+        entry.setCompletedAt(java.time.LocalDateTime.now());
+
+        try {
+            queueEntryRepository.update(entry);
+        } catch (Exception e) {
+            entry.setStatus(PatientQueueStatus.IN_CONSULTATION);
+            entry.setCompletedAt(null);
+            throw new HospitalException("Failed to complete entry: " + e.getMessage(), e);
+        }
+
+        notifyObservers();
+    }
+
+    public void cancelEntry(User actor, String entryId)
+            throws HospitalException {
+
+        authService.requireRole(actor, Role.ADMIN, Role.DOCTOR, Role.RECEPTIONIST);
+
+        Validator.requireText(entryId, "Entry ID");
+
+        QueueEntry entry = findEntryById(entryId);
+
+        if (entry.isCompleted()) {
+            throw new ValidationException("Queue entry is already completed.");
+        }
+
+        entry.setStatus(PatientQueueStatus.CANCELLED);
+        entry.setCompletedAt(java.time.LocalDateTime.now());
+
+        try {
+            queueEntryRepository.update(entry);
+        } catch (Exception e) {
+            entry.setStatus(PatientQueueStatus.WAITING);
+            entry.setCompletedAt(null);
+            throw new HospitalException("Failed to cancel entry: " + e.getMessage(), e);
+        }
+
+        notifyObservers();
+    }
+
+    public void markNoShow(User actor, String entryId)
+            throws HospitalException {
+
+        authService.requireRole(actor, Role.ADMIN, Role.DOCTOR, Role.RECEPTIONIST);
+
+        Validator.requireText(entryId, "Entry ID");
+
+        QueueEntry entry = findEntryById(entryId);
+
+        if (entry.isCompleted()) {
+            throw new ValidationException("Queue entry is already completed.");
+        }
+
+        entry.setStatus(PatientQueueStatus.NO_SHOW);
+        entry.setCompletedAt(java.time.LocalDateTime.now());
+
+        try {
+            queueEntryRepository.update(entry);
+        } catch (Exception e) {
+            entry.setStatus(PatientQueueStatus.WAITING);
+            entry.setCompletedAt(null);
+            throw new HospitalException("Failed to mark no-show: " + e.getMessage(), e);
+        }
+
+        notifyObservers();
+    }
+
+    public List<QueueEntry> getQueue(String doctorId) throws HospitalException {
+
+        if (doctorId == null) {
+            return new ArrayList<>(queue);
+        }
+
+        return queue.stream()
+                .filter(entry -> doctorId.equals(entry.getDoctorId()))
+                .collect(Collectors.toList());
+    }
+
+    public List<QueueEntry> getWaitingQueue(String doctorId) throws HospitalException {
+
+        return queue.stream()
+                .filter(entry -> doctorId == null
+                        || doctorId.equals(entry.getDoctorId()))
+                .filter(QueueEntry::isWaiting)
+                .collect(Collectors.toList());
+    }
+
+    public int getWaitingCount(String doctorId) throws HospitalException {
+
+        return getWaitingQueue(doctorId).size();
+    }
+
+    public QueueEntry findEntryById(String entryId) throws HospitalException {
+
+        Validator.requireText(entryId, "Entry ID");
+
+        return queue.stream()
+                .filter(entry -> entryId.equals(entry.getId()))
+                .findFirst()
+                .orElseThrow(() -> new ValidationException("Queue entry not found."));
+    }
+
+    public Patient findPatientById(String patientId) throws HospitalException {
+
+        Validator.requireText(patientId, "Patient ID");
+
+        return patientRepository.findById(patientId)
+                .orElseThrow(() -> new ValidationException("Patient not found."));
+    }
+
+    public List<Patient> getAllPatients() throws HospitalException {
+
+        return patientRepository.findAll();
+    }
+
+    private boolean hasWaitingEntryFor(String patientId, String doctorId) {
+
+        return queue.stream()
+                .anyMatch(entry ->
+                        patientId.equals(entry.getPatient().getId())
+                                && doctorId.equals(entry.getDoctorId())
+                                && entry.isWaiting());
+    }
+}
