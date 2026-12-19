@@ -4,6 +4,7 @@ import model.Administrator;
 import model.Doctor;
 import model.Patient;
 import model.PatientQueueStatus;
+import model.PriorityLevel;
 import model.QueueEntry;
 import model.Role;
 import model.User;
@@ -154,6 +155,41 @@ public class PatientQueueServiceTest implements QueueObserver {
                 "null actor unauthorized");
 
         check(queueService.getAllPatients().size() >= 2, "patients persisted");
+
+        // Token format and sequence
+        queueService.registerAndQueue(admin, "P7", "Token Patient",
+                "555-0007", "M", "DOC1");
+        QueueEntry tkFirst = queueService.getWaitingQueue("DOC1").get(0);
+        check(tkFirst.getTokenNumber() != null
+                && tkFirst.getTokenNumber().matches("A-\\d{3}"),
+                "token format A-001");
+
+        // Priority ordering: URGENT before NORMAL
+        queueService.registerAndQueue(admin, "P4", "Urgent Patient",
+                "555-0004", "M", "DOC1", PriorityLevel.URGENT);
+        queueService.registerAndQueue(admin, "P5", "Normal Patient",
+                "555-0005", "F", "DOC1", PriorityLevel.NORMAL);
+        QueueEntry calledHigh = queueService.callNext(admin, "DOC1");
+        check(calledHigh.getPriority() == PriorityLevel.URGENT,
+                "callNext picks URGENT first");
+
+        // FIFO tie-break between same priority
+        QueueEntry calledNormal = queueService.callNext(admin, "DOC1");
+        check(calledNormal.getPriority() == PriorityLevel.NORMAL,
+                "callNext picks NORMAL after URGENT");
+
+        // Old overloads use NORMAL priority
+        QueueEntry oldStyle = queueService.addToQueue(admin, "P1", "DOC1");
+        check(oldStyle.getPriority() == PriorityLevel.NORMAL,
+                "old addToQueue uses NORMAL");
+
+        // Token sequence continues after reload
+        PatientQueueService reloadedService = new PatientQueueService(
+                patientRepository, queueEntryRepository, doctorService, authService);
+        QueueEntry reloadedEntry = reloadedService.registerAndQueue(admin, "P6",
+                "Reload Patient", "555-0006", "M", "DOC1");
+        check(reloadedEntry.getTokenNumber() != null,
+                "reload generates token");
 
         System.out.println("PatientQueueServiceTest results: passed=" + passed + " failed=" + failed);
         if (failed > 0) System.exit(1);

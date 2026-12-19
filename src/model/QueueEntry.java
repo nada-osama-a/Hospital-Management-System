@@ -19,6 +19,8 @@ public class QueueEntry implements Serializable, Identifiable<String> {
     private LocalDateTime calledAt;
     private LocalDateTime completedAt;
     private String notes;
+    private PriorityLevel priority;
+    private String tokenNumber;
 
     public QueueEntry(String id, Patient patient, String doctorId) {
 
@@ -38,6 +40,30 @@ public class QueueEntry implements Serializable, Identifiable<String> {
         this.patient = patient;
         this.doctorId = doctorId.trim();
         this.appointmentId = null;
+        this.status = PatientQueueStatus.WAITING;
+        this.joinedAt = LocalDateTime.now();
+        this.notes = "";
+        this.priority = PriorityLevel.NORMAL;
+        this.tokenNumber = null;
+    }
+
+    public QueueEntry(String id, Patient patient, String doctorId,
+            PriorityLevel priority, String tokenNumber) {
+        if (id == null || id.trim().isEmpty()) {
+            throw new IllegalArgumentException("Queue entry ID cannot be empty.");
+        }
+        if (patient == null) {
+            throw new IllegalArgumentException("Patient cannot be null.");
+        }
+        if (doctorId == null || doctorId.trim().isEmpty()) {
+            throw new IllegalArgumentException("Doctor ID cannot be empty.");
+        }
+        this.id = id.trim();
+        this.patient = patient;
+        this.doctorId = doctorId.trim();
+        this.appointmentId = null;
+        this.priority = priority == null ? PriorityLevel.NORMAL : priority;
+        this.tokenNumber = tokenNumber;
         this.status = PatientQueueStatus.WAITING;
         this.joinedAt = LocalDateTime.now();
         this.notes = "";
@@ -123,6 +149,22 @@ public class QueueEntry implements Serializable, Identifiable<String> {
         return status == PatientQueueStatus.COMPLETED
                 || status == PatientQueueStatus.CANCELLED
                 || status == PatientQueueStatus.NO_SHOW;
+    }
+
+    public PriorityLevel getPriority() {
+        return priority;
+    }
+
+    public void setPriority(PriorityLevel priority) {
+        this.priority = priority;
+    }
+
+    public String getTokenNumber() {
+        return tokenNumber;
+    }
+
+    public void setTokenNumber(String tokenNumber) {
+        this.tokenNumber = tokenNumber;
     }
 
     @Override

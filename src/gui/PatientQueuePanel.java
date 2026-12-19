@@ -3,6 +3,7 @@ package gui;
 import model.Doctor;
 import model.Patient;
 import model.PatientQueueStatus;
+import model.PriorityLevel;
 import model.QueueEntry;
 import model.Role;
 import model.User;
@@ -56,9 +57,11 @@ public class PatientQueuePanel extends JPanel implements QueueObserver {
 
         String[] columns = {
                 "Entry ID",
+                "Token",
                 "Patient ID",
                 "Patient Name",
                 "Doctor ID",
+                "Priority",
                 "Status",
                 "Joined At"
         };
@@ -123,9 +126,13 @@ public class PatientQueuePanel extends JPanel implements QueueObserver {
             for (QueueEntry entry : entries) {
                 tableModel.addRow(new Object[]{
                         entry.getId(),
+                        entry.getTokenNumber() != null
+                                ? entry.getTokenNumber() : "",
                         entry.getPatient().getId(),
                         entry.getPatient().getName(),
                         entry.getDoctorId(),
+                        entry.getPriority() != null
+                                ? entry.getPriority().name() : "NORMAL",
                         entry.getStatus(),
                         entry.getJoinedAt() != null
                                 ? entry.getJoinedAt().toString()
@@ -166,6 +173,11 @@ public class PatientQueuePanel extends JPanel implements QueueObserver {
         JComboBox<Doctor> doctorCombo = new JComboBox<>();
         loadDoctors(doctorCombo);
 
+        JComboBox<PriorityLevel> priorityCombo = new JComboBox<>();
+        priorityCombo.addItem(PriorityLevel.NORMAL);
+        priorityCombo.addItem(PriorityLevel.HIGH);
+        priorityCombo.addItem(PriorityLevel.URGENT);
+
         JButton loadButton = new JButton("Load Existing Patient");
         loadButton.addActionListener(e -> {
             String pid = idField.getText().trim();
@@ -198,6 +210,8 @@ public class PatientQueuePanel extends JPanel implements QueueObserver {
         panel.add(genderField);
         panel.add(new JLabel("Doctor:"));
         panel.add(doctorCombo);
+        panel.add(new JLabel("Priority:"));
+        panel.add(priorityCombo);
 
         int result = JOptionPane.showConfirmDialog(
                 this, panel, "Add Patient to Queue",
@@ -229,11 +243,13 @@ public class PatientQueuePanel extends JPanel implements QueueObserver {
 
             if (existing) {
                 entry = queueService.addToQueue(
-                        loggedInUser, patientId, selectedDoctor.getId());
+                        loggedInUser, patientId, selectedDoctor.getId(),
+                        (PriorityLevel) priorityCombo.getSelectedItem());
             } else {
                 entry = queueService.registerAndQueue(
                         loggedInUser, patientId, name, phone, gender,
-                        selectedDoctor.getId());
+                        selectedDoctor.getId(),
+                        (PriorityLevel) priorityCombo.getSelectedItem());
             }
 
             JOptionPane.showMessageDialog(

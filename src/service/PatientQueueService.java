@@ -6,6 +6,7 @@ import exception.ValidationException;
 
 import model.Patient;
 import model.PatientQueueStatus;
+import model.PriorityLevel;
 import model.QueueEntry;
 import model.Role;
 import model.User;
@@ -30,6 +31,7 @@ public class PatientQueueService {
 
     private final List<QueueEntry> queue = new ArrayList<>();
     private final List<QueueObserver> observers = new ArrayList<>();
+    private int nextTokenNumber = 1;
 
     public PatientQueueService(PatientRepository patientRepository,
                                QueueEntryRepository queueEntryRepository,
@@ -64,15 +66,44 @@ public class PatientQueueService {
         }
     }
 
+    private String generateToken() {
+        String token = "A-" + String.format("%03d", nextTokenNumber);
+        nextTokenNumber++;
+        return token;
+    }
+
+    private int parseTokenNumber(String token) {
+        if (token == null || !token.startsWith("A-")) {
+            return 0;
+        }
+        try {
+            return Integer.parseInt(token.substring(2));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    private void recalculateNextTokenNumber() {
+        int max = 0;
+        for (QueueEntry entry : queue) {
+            int num = parseTokenNumber(entry.getTokenNumber());
+            if (num > max) {
+                max = num;
+            }
+        }
+        nextTokenNumber = max + 1;
+    }
+
     // ---- Queue operations ----
 
     public void loadQueueFromPersistence() {
         try {
             queue.clear();
             queue.addAll(queueEntryRepository.findAll());
+            recalculateNextTokenNumber();
         } catch (Exception e) {
-            // Start with an empty queue if persistence is unavailable
             queue.clear();
+            nextTokenNumber = 1;
         }
     }
 
@@ -101,7 +132,56 @@ public class PatientQueueService {
         QueueEntry entry = new QueueEntry(
                 UUID.randomUUID().toString(),
                 patient,
-                doctorId
+                doctorId,
+                PriorityLevel.NORMAL,
+                generateToken()
+        );
+
+        queue.add(entry);
+
+        try {
+            queueEntryRepository.save(entry);
+        } catch (Exception e) {
+            queue.remove(entry);
+            throw new HospitalException("Failed to save queue entry: " + e.getMessage(), e);
+        }
+
+        notifyObservers();
+        return entry;
+    }
+
+    public QueueEntry addToQueue(User actor, String patientId, String doctorId,
+                                 PriorityLevel priority)
+            throws HospitalException {
+
+        authService.requireRole(actor, Role.ADMIN, Role.DOCTOR, Role.RECEPTIONIST);
+
+        Validator.requireText(patientId, "Patient ID");
+        Validator.requireText(doctorId, "Doctor ID");
+
+        Patient patient = patientRepository.findById(patientId)
+                .orElseThrow(() -> new ValidationException("Patient not found."));
+
+        if (!patient.isActive()) {
+            throw new ValidationException("Patient is not active.");
+        }
+
+        doctorService.findDoctorById(doctorId);
+
+        if (hasWaitingEntryFor(patientId, doctorId)) {
+            throw new ValidationException(
+                    "Patient is already waiting in this doctor's queue.");
+        }
+
+        PriorityLevel effectivePriority = priority == null
+                ? PriorityLevel.NORMAL : priority;
+
+        QueueEntry entry = new QueueEntry(
+                UUID.randomUUID().toString(),
+                patient,
+                doctorId,
+                effectivePriority,
+                generateToken()
         );
 
         queue.add(entry);
@@ -147,7 +227,63 @@ public class PatientQueueService {
         QueueEntry entry = new QueueEntry(
                 UUID.randomUUID().toString(),
                 patient,
-                doctorId
+                doctorId,
+                PriorityLevel.NORMAL,
+                generateToken()
+        );
+
+        queue.add(entry);
+
+        try {
+            queueEntryRepository.save(entry);
+        } catch (Exception e) {
+            queue.remove(entry);
+            try {
+                patientRepository.delete(patientId);
+            } catch (Exception ignored) {
+            }
+            throw new HospitalException("Failed to save queue entry: " + e.getMessage(), e);
+        }
+
+        notifyObservers();
+        return entry;
+    }
+
+    public QueueEntry registerAndQueue(User actor, String patientId, String name,
+                                       String phone, String gender,
+                                       String doctorId, PriorityLevel priority)
+            throws HospitalException {
+
+        authService.requireRole(actor, Role.ADMIN, Role.DOCTOR, Role.RECEPTIONIST);
+
+        Validator.requireText(patientId, "Patient ID");
+        Validator.requireText(name, "Name");
+        Validator.requireText(phone, "Phone");
+        Validator.requireText(doctorId, "Doctor ID");
+
+        if (patientRepository.findById(patientId).isPresent()) {
+            throw new ValidationException("Patient ID already exists.");
+        }
+
+        doctorService.findDoctorById(doctorId);
+
+        if (hasWaitingEntryFor(patientId, doctorId)) {
+            throw new ValidationException(
+                    "Patient is already waiting in this doctor's queue.");
+        }
+
+        PriorityLevel effectivePriority = priority == null
+                ? PriorityLevel.NORMAL : priority;
+
+        Patient patient = new Patient(patientId, name, phone, gender, null, null);
+        patientRepository.save(patient);
+
+        QueueEntry entry = new QueueEntry(
+                UUID.randomUUID().toString(),
+                patient,
+                doctorId,
+                effectivePriority,
+                generateToken()
         );
 
         queue.add(entry);
@@ -179,6 +315,16 @@ public class PatientQueueService {
         QueueEntry next = queue.stream()
                 .filter(entry -> doctorId.equals(entry.getDoctorId()))
                 .filter(QueueEntry::isWaiting)
+                .sorted((a, b) -> {
+                    int cmp = Integer.compare(
+                            b.getPriority().getValue(),
+                            a.getPriority().getValue()
+                    );
+                    if (cmp != 0) {
+                        return cmp;
+                    }
+                    return a.getJoinedAt().compareTo(b.getJoinedAt());
+                })
                 .findFirst()
                 .orElseThrow(() -> new ValidationException(
                         "No waiting patients in this doctor's queue."));

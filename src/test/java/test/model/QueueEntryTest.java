@@ -2,6 +2,7 @@ package test.model;
 
 import model.Patient;
 import model.PatientQueueStatus;
+import model.PriorityLevel;
 import model.QueueEntry;
 
 import java.time.LocalDateTime;
@@ -56,6 +57,20 @@ public class QueueEntryTest {
         QueueEntry entry2 = new QueueEntry("Q1", patient, "DOC2");
         check(entry.equals(entry2), "equals by id");
         check(entry.hashCode() == entry2.hashCode(), "hashCode by id");
+
+        // Priority and tokenNumber
+        QueueEntry entry3 = new QueueEntry("Q3", patient, "DOC1",
+                PriorityLevel.URGENT, "A-010");
+        check(entry3.getPriority() == PriorityLevel.URGENT, "getPriority URGENT");
+        check(entry3.getTokenNumber().equals("A-010"), "getTokenNumber");
+        entry3.setPriority(PriorityLevel.HIGH);
+        check(entry3.getPriority() == PriorityLevel.HIGH, "setPriority HIGH");
+        entry3.setTokenNumber("A-099");
+        check(entry3.getTokenNumber().equals("A-099"), "setTokenNumber");
+
+        // Default priority is NORMAL
+        check(entry.getPriority() == PriorityLevel.NORMAL, "default priority NORMAL");
+        check(entry.getTokenNumber() == null, "default tokenNumber null");
 
         System.out.println("QueueEntryTest results: passed=" + passed + " failed=" + failed);
         if (failed > 0) System.exit(1);
