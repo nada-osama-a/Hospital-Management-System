@@ -78,6 +78,23 @@ public class ConsultationServiceTest {
         catch (Exception e) { failed++; System.out.println("  FAIL: " + message + " (wrong " + e.getClass().getSimpleName() + ")"); }
     }
 
+    private static void expectHospital(ThrowingRunnable action, String message) {
+        try { action.run(); failed++; System.out.println("  FAIL: " + message + " (no exception)"); }
+        catch (HospitalException e) { passed++; System.out.println("  PASS: " + message); }
+        catch (Exception e) { failed++; System.out.println("  FAIL: " + message + " (wrong " + e.getClass().getSimpleName() + ")"); }
+    }
+
+    private static class ThrowingConsultationRepository extends ConsultationRepository {
+        ThrowingConsultationRepository(String filePath) throws Exception {
+            super(filePath);
+        }
+
+        @Override
+        public void update(Consultation object) {
+            throw new RuntimeException("forced update failure");
+        }
+    }
+
     private UserRepository userRepository;
     private DepartmentRepository departmentRepository;
     private PatientRepository patientRepository;
@@ -261,8 +278,41 @@ public class ConsultationServiceTest {
         expectValidation(() -> consultationService.cancelTest("NOPE"),
                 "cancelTest non-existent test throws");
 
+        runRollbackTests();
+
         System.out.println("ConsultationServiceTest results: passed=" + passed + " failed=" + failed);
         if (failed > 0) System.exit(1);
+    }
+
+    private void runRollbackTests() throws Exception {
+        System.out.println("  Rollback tests");
+        Path rollbackDir = Files.createTempDirectory("rollbacktest");
+        ConsultationRepository stubRepo = new ThrowingConsultationRepository(rollbackDir.resolve("consultations.dat").toString());
+
+        ConsultationService rollbackService = new ConsultationService(
+                queueService, appointmentRepository, stubRepo,
+                prescriptionRepository, patientRepository, doctorService,
+                pharmacyService, billingService, authService);
+
+        LocalDateTime vsTime = LocalDateTime.now();
+        VitalSigns vs = new VitalSigns(36.5, 120, 80, 72, 16, 98, 70.0, vsTime);
+
+        Consultation rc = new Consultation("RC1", "RA1", "P1", "DOC1", "Dx", "Notes", 100.0);
+        stubRepo.save(rc);
+        expectHospital(() -> rollbackService.recordVitalSigns("RC1", vs), "recordVitalSigns throws HospitalException on update failure");
+        check(rc.getVitalSigns() == null, "recordVitalSigns reverts vital signs in memory");
+
+        Consultation rq = new Consultation("RQ1", "RA2", "P1", "DOC1", "Dx", "Notes", 100.0);
+        stubRepo.save(rq);
+        expectHospital(() -> rollbackService.requestTest("RQ1", "Blood Test", "Fasting"), "requestTest throws HospitalException on update failure");
+        check(rq.getMedicalTestRequests().isEmpty(), "requestTest removes test request in memory");
+
+        Consultation cn = new Consultation("CN1", "RA3", "P1", "DOC1", "Dx", "Notes", 100.0);
+        MedicalTestRequest treq = new MedicalTestRequest("T-CN1", "CN1", "X-ray", "", TestStatus.REQUESTED, LocalDateTime.now());
+        cn.addMedicalTestRequest(treq);
+        stubRepo.save(cn);
+        expectHospital(() -> rollbackService.cancelTest("T-CN1"), "cancelTest throws HospitalException on update failure");
+        check(treq.getStatus() == TestStatus.REQUESTED, "cancelTest reverts test status in memory");
     }
 
     public static void main(String[] args) throws Exception {
