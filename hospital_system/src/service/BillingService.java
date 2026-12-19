@@ -5,6 +5,7 @@ import model.InvoiceItem;
 import model.Payment;
 
 import patterns.pricing.DiscountStrategy;
+import util.InvoiceNumberGenerator;
 import patterns.composite.InvoiceComponent;
 
 import java.math.BigDecimal;
@@ -17,7 +18,7 @@ public class BillingService {
     private final Map<Integer, Invoice> invoices = new HashMap<>();
     private final List<Payment> payments = new ArrayList<>();
 
-    private int nextInvoiceId = 1;
+    private final InvoiceNumberGenerator invoiceNumberGenerator = new InvoiceNumberGenerator();
     private int nextPaymentId = 1;
 
     public Invoice createInvoice(String patientId) {
@@ -26,7 +27,9 @@ public class BillingService {
             throw new IllegalArgumentException("Patient ID is required.");
         }
 
-        Invoice invoice = new Invoice(nextInvoiceId++, patientId);
+        int invoiceId = invoiceNumberGenerator.generateNextNumber();
+        
+        Invoice invoice = new Invoice(invoiceId, patientId);
 
         invoices.put(invoice.getInvoiceId(), invoice);
 

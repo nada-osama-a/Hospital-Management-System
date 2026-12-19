@@ -5,6 +5,7 @@ import exception.ValidationException;
 
 import model.Doctor;
 import model.User;
+import model.WorkSchedule;
 import model.Role;
 import model.Department;
 
@@ -17,6 +18,7 @@ import java.time.DayOfWeek;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.stream.Collectors;
+import java.time.Duration;
 
 public class DoctorService {
 
@@ -25,8 +27,8 @@ public class DoctorService {
     private AuthService authService;
 
     public DoctorService(UserRepository userRepository,
-                         DepartmentRepository departmentRepository,
-                         AuthService authService) {
+            DepartmentRepository departmentRepository,
+            AuthService authService) {
 
         this.userRepository = userRepository;
         this.departmentRepository = departmentRepository;
@@ -53,8 +55,7 @@ public class DoctorService {
 
         Department department = departmentRepository
                 .findById(doctor.getDepartmentId())
-                .orElseThrow(() ->
-                        new ValidationException("Department not found."));
+                .orElseThrow(() -> new ValidationException("Department not found."));
 
         if (!department.isActive()) {
             throw new ValidationException(
@@ -92,8 +93,7 @@ public class DoctorService {
 
         Doctor existingDoctor = findDoctorById(doctor.getId());
 
-        User existingUsername =
-                userRepository.findByUsername(doctor.getUsername());
+        User existingUsername = userRepository.findByUsername(doctor.getUsername());
 
         if (existingUsername != null &&
                 !existingUsername.getId().equals(doctor.getId())) {
@@ -119,7 +119,7 @@ public class DoctorService {
 
     // Assign doctor to another department
     public void assignDepartment(User actor, String doctorId,
-                                 String departmentId)
+            String departmentId)
             throws HospitalException {
 
         authService.requireRole(actor, Role.ADMIN);
@@ -128,8 +128,7 @@ public class DoctorService {
 
         Department department = departmentRepository
                 .findById(departmentId)
-                .orElseThrow(() ->
-                        new ValidationException("Department not found."));
+                .orElseThrow(() -> new ValidationException("Department not found."));
 
         if (!department.isActive()) {
             throw new ValidationException("Department is inactive.");
@@ -142,7 +141,7 @@ public class DoctorService {
 
     // Update doctor's working schedule
     public void updateSchedule(User actor, String doctorId,
-                               model.WorkSchedule schedule)
+            model.WorkSchedule schedule)
             throws HospitalException {
 
         authService.requireRole(actor, Role.ADMIN);
@@ -158,7 +157,7 @@ public class DoctorService {
 
     // Update consultation fee
     public void updateConsultationFee(User actor, String doctorId,
-                                      double fee)
+            double fee)
             throws HospitalException {
 
         authService.requireRole(actor, Role.ADMIN);
@@ -172,6 +171,27 @@ public class DoctorService {
         userRepository.update(doctor);
     }
 
+    // Can this doctor take an appointment of this length at this day/time?
+    public boolean canAttend(String doctorId, DayOfWeek day,
+        LocalTime start, Duration length)
+        throws HospitalException {
+
+    if (day == null || start == null ||
+            length == null || length.isZero() || length.isNegative())
+        return false;
+
+    Doctor doctor = findDoctorById(doctorId);
+    WorkSchedule schedule = doctor.getWorkSchedule();
+
+    if (!doctor.isActive() || schedule == null)
+        return false;
+
+    return schedule.isWorkingOn(day)
+            && schedule.isWithinWorkingHours(start)
+            && length.compareTo(
+                    Duration.between(start, schedule.getEndTime())) <= 0;
+}
+
     // Find doctor by ID
     public Doctor findDoctorById(String doctorId)
             throws HospitalException {
@@ -179,8 +199,7 @@ public class DoctorService {
         Validator.requireText(doctorId, "Doctor ID");
 
         User user = userRepository.findById(doctorId)
-                .orElseThrow(() ->
-                        new ValidationException("Doctor not found."));
+                .orElseThrow(() -> new ValidationException("Doctor not found."));
 
         if (!(user instanceof Doctor)) {
             throw new ValidationException(
@@ -219,8 +238,7 @@ public class DoctorService {
 
         return getActiveDoctors()
                 .stream()
-                .filter(doctor ->
-                        departmentId.equals(doctor.getDepartmentId()))
+                .filter(doctor -> departmentId.equals(doctor.getDepartmentId()))
                 .collect(Collectors.toList());
     }
 
