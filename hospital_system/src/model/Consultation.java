@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.math.BigDecimal;
 
 import repository.Identifiable;
 
@@ -16,17 +17,23 @@ public class Consultation implements Serializable, Identifiable<String> {
     private String appointmentId;
     private String patientId;
     private String doctorId;
+
     private String diagnosis;
     private String notes;
-    private double consultationFee;
-    private List<Prescription> prescriptions;
+
+    private BigDecimal consultationFee;
+
     private VitalSigns vitalSigns;
+
+    private List<Prescription> prescriptions;
+
     private List<MedicalTestRequest> medicalTestRequests;
+
     private LocalDateTime createdAt;
 
     public Consultation(String id, String appointmentId, String patientId,
-                        String doctorId, String diagnosis, String notes,
-                        double consultationFee) {
+            String doctorId, String diagnosis, String notes,
+            BigDecimal consultationFee) {
 
         if (id == null || id.trim().isEmpty()) {
             throw new IllegalArgumentException("Consultation ID cannot be empty.");
@@ -52,9 +59,8 @@ public class Consultation implements Serializable, Identifiable<String> {
             notes = "";
         }
 
-        if (Double.isNaN(consultationFee) || Double.isInfinite(consultationFee)
-                || consultationFee < 0) {
-            throw new IllegalArgumentException("Consultation fee must be valid.");
+        if (consultationFee == null || consultationFee.compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("Consultation fee must be a valid positive amount.");
         }
 
         this.id = id.trim();
@@ -117,11 +123,11 @@ public class Consultation implements Serializable, Identifiable<String> {
         this.notes = notes == null ? "" : notes;
     }
 
-    public double getConsultationFee() {
+    public BigDecimal getConsultationFee() {
         return consultationFee;
     }
 
-    public void setConsultationFee(double consultationFee) {
+    public void setConsultationFee(BigDecimal consultationFee) {
         this.consultationFee = consultationFee;
     }
 
@@ -173,8 +179,10 @@ public class Consultation implements Serializable, Identifiable<String> {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o)
+            return true;
+        if (o == null || getClass() != o.getClass())
+            return false;
         Consultation that = (Consultation) o;
         return Objects.equals(id, that.id);
     }

@@ -1,149 +1,121 @@
 package service;
 
+import exception.FileStorageException;
 import model.Medication;
 import model.StockStatus;
+import repository.MedicationRepository;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
-public class PharmacyService { // final because pharmacyService should keep using the same instance of
-                               // medications and not create a new one every time we call it
-    private final Map<String, Medication> medications = new HashMap<>();
+public class PharmacyService {
 
-    public void addMedication(Medication medication) {
+    private final MedicationRepository medicationRepository;
 
-        if (medication == null) {
-            throw new IllegalArgumentException("Medication cannot be null.");
-        }
-
-        String id = medication.getMedicationId();
-
-        if (medications.containsKey(id)) {
-            throw new IllegalArgumentException("Medication ID already exists.");
-        }
-
-        medications.put(id, medication);
+    public PharmacyService(MedicationRepository medicationRepository) {
+        if (medicationRepository == null)
+            throw new IllegalArgumentException("Medication repository cannot be null.");
+        this.medicationRepository = medicationRepository;
     }
 
-    public void updateMedication(
-            String id,
-            BigDecimal price,
-            int reorderLevel) {
+    // ---------- inventory management ----------
 
-        Medication medication = findMedicationById(id);
+    public void addMedication(Medication medication) throws FileStorageException {
+        if (medication == null)
+            throw new IllegalArgumentException("Medication cannot be null.");
 
-        if (medication == null) {
-            throw new IllegalArgumentException("Medication not found.");
-        }
+        if (medicationRepository.findById(medication.getMedicationId()).isPresent())
+            throw new IllegalArgumentException("Medication ID already exists.");
 
+        medicationRepository.save(medication);
+    }
+
+    public void updateMedication(String id, BigDecimal price, int reorderLevel)
+            throws FileStorageException {
+
+        Medication medication = requireMedication(id); // a copy
         medication.setPrice(price);
         medication.setReorderLevel(reorderLevel);
+        medicationRepository.update(medication); // without this, nothing is saved
     }
 
-    public void removeMedication(String id) {
-        if (!medications.containsKey(id)) {
-            throw new IllegalArgumentException("Medication not found.");
-        }
-
-        medications.remove(id);
+    // Needed by the "+ Add Stock" dialog
+    public void addStock(String id, int amount) throws FileStorageException {
+        Medication medication = requireMedication(id);
+        medication.addStock(amount);
+        medicationRepository.update(medication);
     }
+
+    public void removeMedication(String id) throws FileStorageException {
+        requireMedication(id);
+        medicationRepository.delete(id);
+    }
+
+    // ---------- queries ----------
 
     public List<Medication> getAllMedications() {
-        return new ArrayList<>(medications.values());
+        return medicationRepository.findAll();
     }
 
     public Medication findMedicationById(String id) {
-        return medications.get(id);
+        return medicationRepository.findById(id).orElse(null);
     }
 
     public boolean checkStock(String id, int requestedQuantity) {
-
-        if (requestedQuantity <= 0) {
-            throw new IllegalArgumentException(
-                    "Requested quantity must be positive.");
-        }
-
-        Medication medication = findMedicationById(id);
-
-        if (medication == null) {
-            throw new IllegalArgumentException("Medication not found.");
-        }
-
-        return medication.getQuantity() >= requestedQuantity;
-    }
-
-    public int dispenseMedication(
-            String id,
-            int requestedQuantity,
-            boolean allowPartial) {
-
-        if (requestedQuantity <= 0) {
-            throw new IllegalArgumentException(
-                    "Requested quantity must be positive.");
-        }
-
-        Medication medication = findMedicationById(id);
-
-        if (medication == null) {
-            throw new IllegalArgumentException("Medication not found.");
-        }
-
-        if (medication.isExpired()) {
-            return 0; // expired stock cannot be dispensed
-        }
-
-        int availableQuantity = medication.getQuantity();
-
-        // No stock available
-        if (availableQuantity == 0) {
-            return 0;
-        }
-
-        // Not enough stock and partial dispensing is not allowed
-        if (availableQuantity < requestedQuantity && !allowPartial) {
-            return 0;
-        }
-
-        // Calculate the actual quantity to dispense
-        int dispensedQuantity = Math.min(
-                requestedQuantity,
-                availableQuantity);
-
-        // Deduct the dispensed quantity from inventory
-        medication.deduct(dispensedQuantity);
-
-        return dispensedQuantity;
+        if (requestedQuantity <= 0)
+            throw new IllegalArgumentException("Requested quantity must be positive.");
+        return requireMedication(id).getQuantity() >= requestedQuantity;
     }
 
     public List<Medication> getLowStockMedications() {
-
-        List<Medication> lowStock = new ArrayList<>();
-
-        for (Medication medication : medications.values()) {
-
-            if (medication.getStockStatus() == StockStatus.LOW_STOCK) {
-                lowStock.add(medication);
-            }
-        }
-
-        return lowStock;
+        return filterByStatus(StockStatus.LOW_STOCK);
     }
 
     public List<Medication> getOutOfStockMedications() {
-
-        List<Medication> outOfStock = new ArrayList<>();
-
-        for (Medication medication : medications.values()) {
-
-            if (medication.getStockStatus() == StockStatus.OUT_OF_STOCK) {
-                outOfStock.add(medication);
-            }
-        }
-
-        return outOfStock;
+        return filterByStatus(StockStatus.OUT_OF_STOCK);
     }
 
+    // ---------- dispensing ----------
+
+    public int dispenseMedication(String id, int requestedQuantity, boolean allowPartial)
+            throws FileStorageException {
+
+        if (requestedQuantity <= 0)
+            throw new IllegalArgumentException("Requested quantity must be positive.");
+
+        Medication medication = requireMedication(id); // a copy
+
+        if (medication.isExpired())
+            return 0;
+
+        int available = medication.getQuantity();
+        if (available == 0)
+            return 0;
+        if (available < requestedQuantity && !allowPartial)
+            return 0;
+
+        int dispensed = Math.min(requestedQuantity, available);
+
+        medication.deduct(dispensed); // changes the copy only
+        medicationRepository.update(medication); // if this fails, stock is unchanged
+
+        return dispensed;
+    }
+
+    // ---------- helpers ----------
+
+    private Medication requireMedication(String id) {
+        return medicationRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Medication not found."));
+    }
+
+    private List<Medication> filterByStatus(StockStatus status) {
+        List<Medication> result = new ArrayList<>();
+        for (Medication m : medicationRepository.findAll()) {
+            if (m.getStockStatus() == status)
+                result.add(m);
+        }
+        return result;
+    }
 }

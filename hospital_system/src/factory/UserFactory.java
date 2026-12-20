@@ -4,11 +4,12 @@ import exception.ValidationException;
 import model.*;
 import util.PasswordUtil;
 import util.Validator;
+import java.math.BigDecimal;
 
 public class UserFactory {
 
     public User createUser(Role role, String id, String name,
-                           String username, String rawPassword)
+            String username, String rawPassword)
             throws ValidationException {
 
         // Check that the role is valid
@@ -30,40 +31,34 @@ public class UserFactory {
 
             case ADMIN:
                 return new Administrator(
-                        id, name, username, passwordHash
-                );
+                        id, name, username, passwordHash);
 
             case RECEPTIONIST:
                 return new Receptionist(
-                        id, name, username, passwordHash
-                );
+                        id, name, username, passwordHash);
 
             case PHARMACIST:
                 return new Pharmacist(
-                        id, name, username, passwordHash
-                );
+                        id, name, username, passwordHash);
 
             case ACCOUNTANT:
                 return new Accountant(
-                        id, name, username, passwordHash
-                );
+                        id, name, username, passwordHash);
 
             case DOCTOR:
                 throw new ValidationException(
-                        "Use createDoctor() to create a doctor."
-                );
+                        "Use createDoctor() to create a doctor.");
 
             default:
                 throw new ValidationException(
-                        "Unsupported user role."
-                );
+                        "Unsupported user role.");
         }
     }
 
     public Doctor createDoctor(String id, String name,
-                               String username, String rawPassword,
-                               String specialty, String departmentId,
-                               WorkSchedule schedule, double fee)
+            String username, String rawPassword,
+            String specialty, String departmentId,
+            WorkSchedule schedule, BigDecimal fee)
             throws ValidationException {
 
         // Validate common information
@@ -87,7 +82,6 @@ public class UserFactory {
                 specialty,
                 departmentId,
                 schedule,
-                fee
-        );
+                fee);
     }
 }

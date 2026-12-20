@@ -1,5 +1,7 @@
 package model;
 
+import java.math.BigDecimal;
+
 public class Doctor extends User {
 
     private static final long serialVersionUID = 1L;
@@ -7,12 +9,12 @@ public class Doctor extends User {
     private String specialty;
     private String departmentId;
     private WorkSchedule workSchedule;
-    private double consultationFee;
+    private BigDecimal consultationFee;
 
     public Doctor(String id, String name, String username,
                   String passwordHash, String specialty,
                   String departmentId, WorkSchedule workSchedule,
-                  double consultationFee) {
+                  BigDecimal consultationFee) {
 
         super(id, name, username, passwordHash, Role.DOCTOR);
 
@@ -34,7 +36,7 @@ public class Doctor extends User {
         return workSchedule;
     }
 
-    public double getConsultationFee() {
+    public BigDecimal getConsultationFee() {
         return consultationFee;
     }
 
@@ -50,7 +52,7 @@ public class Doctor extends User {
         this.workSchedule = workSchedule;
     }
 
-    public void setConsultationFee(double consultationFee) {
+    public void setConsultationFee(BigDecimal consultationFee) {
         this.consultationFee = consultationFee;
     }
 }

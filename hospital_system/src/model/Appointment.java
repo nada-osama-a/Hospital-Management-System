@@ -11,6 +11,8 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.Objects;
 
+import java.math.BigDecimal;
+
 public class Appointment implements Serializable, Identifiable<String> {
 
     private static final long serialVersionUID = 1L;
@@ -26,14 +28,14 @@ public class Appointment implements Serializable, Identifiable<String> {
     private String reason;
 
     // Doctor's fee at the time of booking (later fee changes do not affect it)
-    private double consultationFee;
+    private BigDecimal consultationFee;
 
     // Only the enum is stored on disk. The State object is looked up from it.
     private AppointmentStatus status;
 
     public Appointment(String id, String patientId, String doctorId,
                        LocalDate date, LocalTime startTime,
-                       String reason, double consultationFee) {
+                       String reason, BigDecimal consultationFee) {
 
         if (id == null || id.trim().isEmpty()) {
             throw new IllegalArgumentException(
@@ -57,11 +59,10 @@ public class Appointment implements Serializable, Identifiable<String> {
             throw new IllegalArgumentException("Reason cannot be empty.");
         }
 
-        if (Double.isNaN(consultationFee)
-                || Double.isInfinite(consultationFee)
-                || consultationFee < 0) {
+        if (consultationFee == null
+                || consultationFee.signum() < 0) {
             throw new IllegalArgumentException(
-                    "Consultation fee must be valid.");
+                    "Consultation fee must be a valid positive amount.");
         }
 
         this.id = id.trim();
@@ -108,7 +109,7 @@ public class Appointment implements Serializable, Identifiable<String> {
         return reason;
     }
 
-    public double getConsultationFee() {
+    public BigDecimal getConsultationFee() {
         return consultationFee;
     }
 

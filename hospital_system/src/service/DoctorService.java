@@ -20,6 +20,7 @@ import java.time.LocalTime;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.time.Duration;
+import java.math.BigDecimal;
 
 public class DoctorService {
 
@@ -160,7 +161,7 @@ public class DoctorService {
 
     // Update consultation fee
     public void updateConsultationFee(User actor, String doctorId,
-            double fee)
+            BigDecimal fee)
             throws HospitalException {
 
         authService.requireRole(actor, Role.ADMIN);

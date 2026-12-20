@@ -3,6 +3,8 @@ package util;
 import exception.ValidationException;
 import model.WorkSchedule;
 
+import java.math.BigDecimal;
+
 public class Validator {
 
     // Check that a string is not null or empty
@@ -41,12 +43,12 @@ public class Validator {
     }
 
     // Validate consultation fee
-    public static void validateFee(double fee)
+    public static void validateFee(BigDecimal fee)
             throws ValidationException {
 
-        if (Double.isNaN(fee) || Double.isInfinite(fee) || fee < 0) {
+        if (fee == null || fee.signum() < 0) {
             throw new ValidationException(
-                    "Fee must be a valid positive number or zero."
+                    "Fee must be a valid positive amount or zero."
             );
         }
     }

@@ -4,8 +4,8 @@ public class InvoiceNumberGenerator {
 
     private int nextNumber;
 
-    public InvoiceNumberGenerator() {
-        this.nextNumber = 1;
+    public InvoiceNumberGenerator(int startNumber) {
+        this.nextNumber = startNumber;
     }
 
     public int generateNextNumber() {

@@ -30,6 +30,8 @@ import java.awt.event.*;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import java.math.BigDecimal;
+
 public class ConsultationPanel extends JPanel {
 
     private User loggedInUser;
@@ -575,9 +577,9 @@ public class ConsultationPanel extends JPanel {
 
         String diagnosis = diagnosisField.getText().trim();
         String notes = notesField.getText().trim();
-        double fee;
+        BigDecimal fee;
         try {
-            fee = Double.parseDouble(feeField.getText().trim());
+            fee = new BigDecimal(feeField.getText().trim());
         } catch (NumberFormatException e) {
             showError("Enter a valid consultation fee.");
             return;

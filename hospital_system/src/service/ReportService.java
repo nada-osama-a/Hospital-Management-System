@@ -7,6 +7,8 @@ import model.InvoiceStatus;
 
 import patterns.proxy.ReportAccess;
 
+import exception.FileStorageException;
+
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -57,15 +59,14 @@ public class ReportService implements ReportAccess{
         return pharmacyService.getOutOfStockMedications();
     }
 
-    public int getTotalInvoiceCount() {
-        return billingService.getTotalInvoiceCount();
-    }
+    public int getTotalInvoiceCount() throws FileStorageException {
+    return billingService.getTotalInvoiceCount();
+}
+    public BigDecimal getTotalRevenue() throws FileStorageException {
+    return billingService.getTotalRevenue();
+}
 
-    public BigDecimal getTotalRevenue() {
-        return billingService.getTotalRevenue();
-    }
-
-    public int getPaidInvoiceCount() {
+    public int getPaidInvoiceCount() throws FileStorageException {
 
         int count = 0;
 
@@ -79,7 +80,7 @@ public class ReportService implements ReportAccess{
         return count;
     }
 
-    public int getPartiallyPaidInvoiceCount() {
+    public int getPartiallyPaidInvoiceCount() throws FileStorageException {
 
         int count = 0;
 
@@ -93,7 +94,7 @@ public class ReportService implements ReportAccess{
         return count;
     }
 
-    public int getUnpaidInvoiceCount() {
+    public int getUnpaidInvoiceCount() throws FileStorageException {
 
         int count = 0;
 
@@ -107,11 +108,11 @@ public class ReportService implements ReportAccess{
         return count;
     }
 
-    public List<Payment> getPaymentReport() {
+    public List<Payment> getPaymentReport() throws FileStorageException {
         return billingService.getAllPayments();
     }
 
-    public List<Payment> getRecentPayments(int limit) {
+    public List<Payment> getRecentPayments(int limit) throws FileStorageException {
 
         if (limit < 0) {
             throw new IllegalArgumentException(

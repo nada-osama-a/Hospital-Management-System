@@ -22,6 +22,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import java.math.BigDecimal;
+
 public class AppointmentPanel extends JPanel {
 
     private User loggedInUser;
@@ -208,7 +210,7 @@ public class AppointmentPanel extends JPanel {
             LocalDateTime dateTime = LocalDateTime.of(date, time);
 
             String reason = reasonField.getText().trim();
-            double fee = Double.parseDouble(feeField.getText().trim());
+            BigDecimal fee = new BigDecimal(feeField.getText().trim());
 
             consultationService.scheduleAppointment(
                     loggedInUser, patientId, selectedDoctor.getId(),

@@ -22,6 +22,8 @@ import java.util.EnumSet;
 import java.util.Set;
 import java.util.List;
 
+import java.math.BigDecimal;
+
 public class DoctorManagementPanel extends JPanel {
 
     private User loggedInUser;
@@ -242,7 +244,7 @@ public class DoctorManagementPanel extends JPanel {
                         "Please select a department.");
             }
 
-            double fee = Double.parseDouble(
+            BigDecimal fee = new BigDecimal(
                     feeField.getText().trim()
             );
 
@@ -406,7 +408,7 @@ public class DoctorManagementPanel extends JPanel {
             );
 
             doctor.setConsultationFee(
-                    Double.parseDouble(feeField.getText().trim())
+                    new BigDecimal(feeField.getText().trim())
             );
 
             doctor.setWorkSchedule(schedule);

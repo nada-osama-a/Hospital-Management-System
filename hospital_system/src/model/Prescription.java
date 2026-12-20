@@ -14,14 +14,20 @@ public class Prescription implements Serializable, Identifiable<String> {
     private String consultationId;
     private String medicationId;
     private String medicationName;
+
     private String dosage;
     private String instructions;
+
     private int quantity;
+    private int dispensedQuantity;
+
+    private PrescriptionStatus status;
+
     private LocalDateTime issuedAt;
 
     public Prescription(String id, String consultationId, String medicationId,
-                        String medicationName, String dosage, String instructions,
-                        int quantity) {
+            String medicationName, String dosage, String instructions,
+            int quantity) {
 
         if (id == null || id.trim().isEmpty()) {
             throw new IllegalArgumentException("Prescription ID cannot be empty.");
@@ -58,7 +64,28 @@ public class Prescription implements Serializable, Identifiable<String> {
         this.dosage = dosage.trim();
         this.instructions = instructions.trim();
         this.quantity = quantity;
+        this.status = PrescriptionStatus.PENDING;
+        this.dispensedQuantity = 0;
         this.issuedAt = LocalDateTime.now();
+    }
+
+    public int getRemainingQuantity() {
+        return quantity - dispensedQuantity;
+    }
+
+    public void dispense(int amount) {
+        if (amount <= 0 || amount > getRemainingQuantity()) {
+            throw new IllegalArgumentException(
+                    "Invalid dispensing quantity.");
+        }
+
+        dispensedQuantity += amount;
+
+        if (dispensedQuantity == quantity) {
+            status = PrescriptionStatus.DISPENSED;
+        } else {
+            status = PrescriptionStatus.PARTIALLY_DISPENSED;
+        }
     }
 
     public String getId() {
@@ -127,8 +154,10 @@ public class Prescription implements Serializable, Identifiable<String> {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o)
+            return true;
+        if (o == null || getClass() != o.getClass())
+            return false;
         Prescription that = (Prescription) o;
         return Objects.equals(id, that.id);
     }

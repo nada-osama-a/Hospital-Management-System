@@ -26,7 +26,6 @@ public class ConsultationService {
     private final PrescriptionRepository prescriptionRepository;
     private final PatientRepository patientRepository;
     private final DoctorService doctorService;
-    private final PharmacyService pharmacyService;
     private final BillingService billingService;
     private final AuthService authService;
 
@@ -37,7 +36,6 @@ public class ConsultationService {
             PrescriptionRepository prescriptionRepository,
             PatientRepository patientRepository,
             DoctorService doctorService,
-            PharmacyService pharmacyService,
             BillingService billingService,
             AuthService authService) {
 
@@ -47,7 +45,6 @@ public class ConsultationService {
         this.prescriptionRepository = prescriptionRepository;
         this.patientRepository = patientRepository;
         this.doctorService = doctorService;
-        this.pharmacyService = pharmacyService;
         this.billingService = billingService;
         this.authService = authService;
     }
@@ -57,7 +54,7 @@ public class ConsultationService {
     public Appointment scheduleAppointment(User actor, String patientId,
                                            String doctorId,
                                            LocalDateTime appointmentDateTime,
-                                           String reason, double consultationFee)
+                                           String reason, BigDecimal consultationFee)
             throws HospitalException {
 
         authService.requireRole(actor, Role.ADMIN, Role.DOCTOR, Role.RECEPTIONIST);
@@ -150,7 +147,7 @@ public class ConsultationService {
 
     public synchronized Consultation conductConsultation(User actor, String entryId,
                                              String diagnosis, String notes,
-                                             double consultationFee)
+                                             BigDecimal consultationFee)
             throws HospitalException {
 
         authService.requireRole(actor, Role.ADMIN, Role.DOCTOR);
@@ -201,71 +198,64 @@ public class ConsultationService {
 
     // ---- Facade: issue a prescription (deducts pharmacy stock) ----
 
-    public synchronized Prescription issuePrescription(User actor, String consultationId,
-                                           String medicationId,
-                                           String medicationName,
-                                           String dosage, String instructions,
-                                           int quantity)
-            throws HospitalException {
+    
+public Prescription issuePrescription(User actor, String consultationId,
+                                       String medicationId,
+                                       String medicationName,
+                                       String dosage, String instructions,
+                                       int quantity)
+        throws HospitalException {
 
-        authService.requireRole(actor, Role.ADMIN, Role.DOCTOR);
+    authService.requireRole(actor, Role.ADMIN, Role.DOCTOR);
 
-        Validator.requireText(consultationId, "Consultation ID");
-        Validator.requireText(medicationId, "Medication ID");
-        Validator.requireText(medicationName, "Medication name");
-        Validator.requireText(dosage, "Dosage");
-        Validator.requireText(instructions, "Instructions");
+    Validator.requireText(consultationId, "Consultation ID");
+    Validator.requireText(medicationId, "Medication ID");
+    Validator.requireText(medicationName, "Medication name");
+    Validator.requireText(dosage, "Dosage");
+    Validator.requireText(instructions, "Instructions");
 
-        Consultation consultation = findConsultationById(consultationId);
+    Consultation consultation = findConsultationById(consultationId);
 
-        if (!consultation.getDoctorId().equals(actor.getId())
-                && actor.getRole() != Role.ADMIN) {
+    if (!consultation.getDoctorId().equals(actor.getId())
+            && actor.getRole() != Role.ADMIN) {
 
-            throw new UnauthorizedAccessException(
-                    "You are not the doctor of this consultation.");
-        }
-
-        Prescription prescription = new Prescription(
-                UUID.randomUUID().toString(),
-                consultationId,
-                medicationId,
-                medicationName,
-                dosage,
-                instructions,
-                quantity
-        );
-
-        try {
-            prescriptionRepository.save(prescription);
-            consultation.addPrescription(prescription);
-            consultationRepository.update(consultation);
-        } catch (Exception e) {
-            try {
-                prescriptionRepository.delete(prescription.getId());
-            } catch (Exception ignored) {
-            }
-            throw new HospitalException(
-                    "Failed to issue prescription: " + e.getMessage(), e);
-        }
-
-        // Deduct the prescribed quantity from pharmacy stock
-        int dispensed;
-        try {
-            dispensed = pharmacyService.dispenseMedication(
-                    medicationId, quantity, false);
-        } catch (Exception e) {
-            throw new HospitalException(
-                    "Prescription issued but stock could not be deducted: "
-                            + e.getMessage(), e);
-        }
-
-        if (dispensed < quantity) {
-            throw new ValidationException(
-                    "Not enough stock available for medication " + medicationId);
-        }
-
-        return prescription;
+        throw new UnauthorizedAccessException(
+                "You are not the doctor of this consultation.");
     }
+
+    Prescription prescription = new Prescription(
+            UUID.randomUUID().toString(),
+            consultationId,
+            medicationId,
+            medicationName,
+            dosage,
+            instructions,
+            quantity
+    );
+
+    try {
+        prescriptionRepository.save(prescription);
+
+        consultation.addPrescription(prescription);
+        consultationRepository.update(consultation);
+
+    } catch (Exception e) {
+
+        try {
+            prescriptionRepository.delete(prescription.getId());
+        } catch (Exception ignored) {
+        }
+
+        throw new HospitalException(
+                "Failed to issue prescription: " + e.getMessage(), e);
+    }
+
+    // Prescription is created and saved.
+    // PharmacyService will handle dispensing and stock deduction.
+
+    return prescription;
+}
+
 
     public synchronized void recordVitalSigns(String consultationId, VitalSigns vitalSigns)
             throws HospitalException {
@@ -405,7 +395,7 @@ public class ConsultationService {
                 new InvoiceItem(
                         "Consultation fee (" + consultation.getId() + ")",
                         1,
-                        BigDecimal.valueOf(consultation.getConsultationFee())));
+                        consultation.getConsultationFee()));
 
         for (Prescription prescription : consultation.getPrescriptions()) {
             billingService.addItemToInvoice(

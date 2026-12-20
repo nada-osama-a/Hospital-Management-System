@@ -5,6 +5,7 @@ import java.util.List;
 
 import model.Medication;
 import model.Payment;
+import exception.FileStorageException;
 
 public interface ReportAccess {
 
@@ -22,17 +23,17 @@ public interface ReportAccess {
     List<Medication> getOutOfStockReport();
 
     // Financial reports
-    int getTotalInvoiceCount();
+    int getTotalInvoiceCount() throws FileStorageException;
 
-    BigDecimal getTotalRevenue();
+    BigDecimal getTotalRevenue() throws FileStorageException;
 
-    int getPaidInvoiceCount();
+    int getPaidInvoiceCount() throws FileStorageException;
 
-    int getPartiallyPaidInvoiceCount();
+    int getPartiallyPaidInvoiceCount() throws FileStorageException;
 
-    int getUnpaidInvoiceCount();
+    int getUnpaidInvoiceCount() throws FileStorageException;
 
-    List<Payment> getPaymentReport();
+    List<Payment> getPaymentReport() throws FileStorageException;
 
-    List<Payment> getRecentPayments(int limit);
+    List<Payment> getRecentPayments(int limit) throws FileStorageException;
 }

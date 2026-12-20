@@ -7,6 +7,8 @@ import model.Medication;
 import model.Payment;
 import model.Role;
 
+import exception.FileStorageException;
+
 public class ReportProxy implements ReportAccess {
 
     private final ReportAccess reportService;
@@ -89,43 +91,43 @@ public class ReportProxy implements ReportAccess {
     // ---- financial reports ----
 
     @Override
-    public int getTotalInvoiceCount() {
+    public int getTotalInvoiceCount() throws FileStorageException {
         requireFinancialAccess();
         return reportService.getTotalInvoiceCount();
     }
 
     @Override
-    public BigDecimal getTotalRevenue() {
+    public BigDecimal getTotalRevenue() throws FileStorageException {
         requireFinancialAccess();
         return reportService.getTotalRevenue();
     }
 
     @Override
-    public int getPaidInvoiceCount() {
+    public int getPaidInvoiceCount() throws FileStorageException {
         requireFinancialAccess();
         return reportService.getPaidInvoiceCount();
     }
 
     @Override
-    public int getPartiallyPaidInvoiceCount() {
+    public int getPartiallyPaidInvoiceCount() throws FileStorageException {
         requireFinancialAccess();
         return reportService.getPartiallyPaidInvoiceCount();
     }
 
     @Override
-    public int getUnpaidInvoiceCount() {
+    public int getUnpaidInvoiceCount() throws FileStorageException {
         requireFinancialAccess();
         return reportService.getUnpaidInvoiceCount();
     }
 
     @Override
-    public List<Payment> getPaymentReport() {
+    public List<Payment> getPaymentReport() throws FileStorageException {
         requireFinancialAccess();
         return reportService.getPaymentReport();
     }
 
     @Override
-    public List<Payment> getRecentPayments(int limit) {
+    public List<Payment> getRecentPayments(int limit) throws FileStorageException {
         requireFinancialAccess();
         return reportService.getRecentPayments(limit);
     }

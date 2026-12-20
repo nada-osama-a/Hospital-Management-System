@@ -19,6 +19,8 @@ import service.PatientQueueService;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import java.math.BigDecimal;
+
 public class ConsultationFacade {
 
     private final ConsultationService consultationService;
@@ -33,7 +35,7 @@ public class ConsultationFacade {
 
     public Consultation startConsultation(User actor, String queueEntryId,
                                           String diagnosis, String notes,
-                                          double consultationFee)
+                                          BigDecimal consultationFee)
             throws HospitalException {
 
         QueueEntry entry = queueService.findEntryById(queueEntryId);
