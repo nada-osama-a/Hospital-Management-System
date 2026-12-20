@@ -16,12 +16,12 @@ import patterns.observer.QueueObserver;
 import exception.HospitalException;
 
 import javax.swing.*;
+import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 
 import java.awt.*;
 import java.awt.event.*;
 import java.util.List;
-import java.util.stream.Collectors;
 
 public class PatientQueuePanel extends JPanel implements QueueObserver {
 
@@ -31,6 +31,11 @@ public class PatientQueuePanel extends JPanel implements QueueObserver {
 
     private JTable queueTable;
     private DefaultTableModel tableModel;
+    private JLabel waitingLabel;
+    private JLabel inConsultationLabel;
+    private JLabel completedLabel;
+    private JLabel avgWaitLabel;
+    private JLabel emptyLabel;
 
     public PatientQueuePanel(User loggedInUser,
                              PatientQueueService queueService,
@@ -44,7 +49,7 @@ public class PatientQueuePanel extends JPanel implements QueueObserver {
         setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
 
         initializeComponents();
-        loadQueue();
+        refresh();
 
         queueService.registerObserver(this);
     }
@@ -55,15 +60,29 @@ public class PatientQueuePanel extends JPanel implements QueueObserver {
         title.setFont(new Font("Arial", Font.BOLD, 22));
         add(title, BorderLayout.NORTH);
 
+        JPanel summaryPanel = new JPanel(new GridLayout(1, 4, 10, 10));
+        summaryPanel.setBorder(BorderFactory.createTitledBorder(
+                BorderFactory.createEtchedBorder(), "Queue Summary"));
+
+        waitingLabel = new JLabel("Waiting: 0");
+        inConsultationLabel = new JLabel("In Consultation: 0");
+        completedLabel = new JLabel("Completed Today: 0");
+        avgWaitLabel = new JLabel("Avg Wait: 0 min");
+
+        summaryPanel.add(waitingLabel);
+        summaryPanel.add(inConsultationLabel);
+        summaryPanel.add(completedLabel);
+        summaryPanel.add(avgWaitLabel);
+
+        add(summaryPanel, BorderLayout.NORTH);
+
+        emptyLabel = new JLabel("No patients in queue.", SwingConstants.CENTER);
+        emptyLabel.setFont(new Font("Arial", Font.ITALIC, 16));
+        emptyLabel.setVisible(false);
+
         String[] columns = {
-                "Entry ID",
-                "Token",
-                "Patient ID",
-                "Patient Name",
-                "Doctor ID",
-                "Priority",
-                "Status",
-                "Joined At"
+                "Entry ID", "Token", "Patient ID", "Patient Name",
+                "Doctor ID", "Priority", "Status", "Joined At"
         };
 
         tableModel = new DefaultTableModel(columns, 0) {
@@ -76,9 +95,15 @@ public class PatientQueuePanel extends JPanel implements QueueObserver {
         queueTable = new JTable(tableModel);
         queueTable.setRowHeight(25);
         queueTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        queueTable.setDefaultRenderer(Object.class, new PriorityRowRenderer());
 
         JScrollPane scrollPane = new JScrollPane(queueTable);
-        add(scrollPane, BorderLayout.CENTER);
+
+        JPanel centerPanel = new JPanel(new BorderLayout());
+        centerPanel.add(scrollPane, BorderLayout.CENTER);
+        centerPanel.add(emptyLabel, BorderLayout.SOUTH);
+
+        add(centerPanel, BorderLayout.CENTER);
 
         JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 10));
 
@@ -103,17 +128,15 @@ public class PatientQueuePanel extends JPanel implements QueueObserver {
         completeButton.addActionListener(e -> completeEntry());
         cancelButton.addActionListener(e -> cancelEntry());
         noShowButton.addActionListener(e -> markNoShow());
-        refreshButton.addActionListener(e -> loadQueue());
+        refreshButton.addActionListener(e -> refresh());
     }
 
     @Override
     public void onQueueUpdated(List<QueueEntry> queue) {
-        loadQueue();
+        refresh();
     }
 
-    private void loadQueue() {
-
-        tableModel.setRowCount(0);
+    private void refresh() {
 
         try {
             String doctorId = null;
@@ -121,24 +144,33 @@ public class PatientQueuePanel extends JPanel implements QueueObserver {
                 doctorId = loggedInUser.getId();
             }
 
+            waitingLabel.setText("Waiting: " + queueService.getWaitingCount(doctorId));
+            inConsultationLabel.setText("In Consultation: " + queueService.getInConsultationCount());
+            completedLabel.setText("Completed Today: " + queueService.getCompletedTodayCount());
+            avgWaitLabel.setText("Avg Wait: " + String.format("%.1f", queueService.getAverageWaitMinutes()) + " min");
+
+            tableModel.setRowCount(0);
+
             List<QueueEntry> entries = queueService.getQueue(doctorId);
 
+            boolean hasEntries = false;
             for (QueueEntry entry : entries) {
                 tableModel.addRow(new Object[]{
                         entry.getId(),
-                        entry.getTokenNumber() != null
-                                ? entry.getTokenNumber() : "",
+                        entry.getTokenNumber() != null ? entry.getTokenNumber() : "",
                         entry.getPatient().getId(),
                         entry.getPatient().getName(),
                         entry.getDoctorId(),
-                        entry.getPriority() != null
-                                ? entry.getPriority().name() : "NORMAL",
+                        entry.getPriority() != null ? entry.getPriority().name() : "NORMAL",
                         entry.getStatus(),
-                        entry.getJoinedAt() != null
-                                ? entry.getJoinedAt().toString()
-                                : ""
+                        entry.getJoinedAt() != null ? entry.getJoinedAt().toString() : ""
                 });
+                hasEntries = true;
             }
+
+            queueTable.setVisible(hasEntries);
+            emptyLabel.setVisible(!hasEntries);
+
         } catch (Exception e) {
             showError(e.getMessage());
         }
@@ -148,8 +180,7 @@ public class PatientQueuePanel extends JPanel implements QueueObserver {
 
         int selectedRow = queueTable.getSelectedRow();
         if (selectedRow == -1) {
-            JOptionPane.showMessageDialog(
-                    this, "Please select a queue entry first.");
+            JOptionPane.showMessageDialog(this, "Please select a queue entry first.");
             return null;
         }
 
@@ -252,9 +283,8 @@ public class PatientQueuePanel extends JPanel implements QueueObserver {
                         (PriorityLevel) priorityCombo.getSelectedItem());
             }
 
-            JOptionPane.showMessageDialog(
-                    this, "Patient added to queue.");
-            loadQueue();
+            JOptionPane.showMessageDialog(this, "Patient added to queue.");
+            refresh();
         } catch (Exception e) {
             showError(e.getMessage());
         }
@@ -315,6 +345,11 @@ public class PatientQueuePanel extends JPanel implements QueueObserver {
         QueueEntry entry = getSelectedEntry();
         if (entry == null) return;
 
+        int choice = JOptionPane.showConfirmDialog(
+                this, "Mark this patient as no-show?",
+                "Confirm No Show", JOptionPane.YES_NO_OPTION);
+        if (choice != JOptionPane.YES_OPTION) return;
+
         try {
             queueService.markNoShow(loggedInUser, entry.getId());
             JOptionPane.showMessageDialog(this, "Marked as no-show.");
@@ -352,5 +387,36 @@ public class PatientQueuePanel extends JPanel implements QueueObserver {
     private void showError(String message) {
         JOptionPane.showMessageDialog(
                 this, message, "Error", JOptionPane.ERROR_MESSAGE);
+    }
+
+    private static class PriorityRowRenderer extends DefaultTableCellRenderer {
+
+        @Override
+        public Component getTableCellRendererComponent(
+                JTable table, Object value, boolean isSelected,
+                boolean rowSelected, int row, int column) {
+
+            Component c = super.getTableCellRendererComponent(
+                    table, value, isSelected, rowSelected, row, column);
+
+            if (!isSelected && !rowSelected) {
+                Object priorityValue = table.getValueAt(row, 5);
+                if (priorityValue != null) {
+                    String priority = priorityValue.toString();
+                    if ("URGENT".equals(priority)) {
+                        c.setBackground(new Color(255, 200, 200));
+                        c.setForeground(Color.RED);
+                    } else if ("HIGH".equals(priority)) {
+                        c.setBackground(new Color(255, 230, 150));
+                        c.setForeground(new Color(150, 100, 0));
+                    } else {
+                        c.setBackground(Color.WHITE);
+                        c.setForeground(Color.BLACK);
+                    }
+                }
+            }
+
+            return c;
+        }
     }
 }

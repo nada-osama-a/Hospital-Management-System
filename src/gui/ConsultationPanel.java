@@ -3,11 +3,16 @@ package gui;
 import model.Consultation;
 import model.Doctor;
 import model.Medication;
+import model.MedicalTestRequest;
+import model.Patient;
 import model.PatientQueueStatus;
 import model.Prescription;
 import model.QueueEntry;
 import model.Role;
 import model.User;
+import model.VitalSigns;
+
+import patterns.facade.ConsultationFacade;
 
 import service.ConsultationService;
 import service.DoctorService;
@@ -15,14 +20,15 @@ import service.PatientQueueService;
 import service.PharmacyService;
 
 import exception.HospitalException;
+import exception.ValidationException;
 
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 
 import java.awt.*;
-import java.math.BigDecimal;
+import java.awt.event.*;
+import java.time.LocalDateTime;
 import java.util.List;
-import java.util.stream.Collectors;
 
 public class ConsultationPanel extends JPanel {
 
@@ -31,26 +37,56 @@ public class ConsultationPanel extends JPanel {
     private PatientQueueService queueService;
     private DoctorService doctorService;
     private PharmacyService pharmacyService;
+    private ConsultationFacade facade;
 
-    private JTable waitingTable;
-    private DefaultTableModel waitingModel;
+    private JTabbedPane tabbedPane;
+    private JLabel patientNameLabel;
+    private JLabel patientIdLabel;
+    private JTable historyTable;
+    private DefaultTableModel historyModel;
 
-    private JLabel selectedEntryLabel;
+    private JLabel currentEntryLabel;
     private JTextField diagnosisField;
     private JTextField notesField;
     private JTextField feeField;
     private JLabel consultationIdLabel;
+    private JButton startButton;
+
+    private JTextField tempField;
+    private JTextField systolicField;
+    private JTextField diastolicField;
+    private JTextField heartRateField;
+    private JTextField respiratoryField;
+    private JTextField oxygenField;
+    private JTextField weightField;
+    private JTextField recordedAtField;
+    private JButton saveVitalsButton;
 
     private JComboBox<Medication> medicationCombo;
     private JTextField dosageField;
     private JTextField instructionsField;
     private JTextField quantityField;
-
+    private JButton addPrescriptionButton;
     private JTable prescriptionTable;
     private DefaultTableModel prescriptionModel;
 
+    private JTextField testNameField;
+    private JTextField testNotesField;
+    private JButton requestTestButton;
+    private JTable testTable;
+    private DefaultTableModel testModel;
+
+    private JTable waitingTable;
+    private DefaultTableModel waitingModel;
+    private JButton callNextButton;
+
+    private JButton completeVisitButton;
+    private JButton refreshButton;
+
     private String currentDoctorId;
+    private String currentEntryId;
     private String currentConsultationId;
+    private String currentPatientId;
 
     public ConsultationPanel(User loggedInUser,
                              ConsultationService consultationService,
@@ -63,6 +99,7 @@ public class ConsultationPanel extends JPanel {
         this.queueService = queueService;
         this.doctorService = doctorService;
         this.pharmacyService = pharmacyService;
+        this.facade = new ConsultationFacade(consultationService, queueService);
 
         this.currentDoctorId = resolveDoctorId();
 
@@ -86,43 +123,49 @@ public class ConsultationPanel extends JPanel {
         title.setFont(new Font("Arial", Font.BOLD, 22));
         add(title, BorderLayout.NORTH);
 
-        JPanel center = new JPanel();
-        center.setLayout(new BoxLayout(center, BoxLayout.Y_AXIS));
+        startButton = new JButton("Start Consultation");
+        completeVisitButton = new JButton("Complete Visit");
+        refreshButton = new JButton("Refresh");
 
-        center.add(createQueueSection());
-        center.add(Box.createVerticalStrut(12));
-        center.add(createConsultationSection());
-        center.add(Box.createVerticalStrut(12));
-        center.add(createPrescriptionSection());
+        startButton.addActionListener(e -> startConsultation());
+        completeVisitButton.addActionListener(e -> completeVisit());
+        refreshButton.addActionListener(e -> refreshAll());
 
-        add(new JScrollPane(center), BorderLayout.CENTER);
+        JPanel center = new JPanel(new BorderLayout(8, 8));
+
+        JPanel waitingSection = createWaitingSection();
+        center.add(waitingSection, BorderLayout.NORTH);
+
+        tabbedPane = createTabbedPane();
+        tabbedPane.setEnabled(false);
+        center.add(tabbedPane, BorderLayout.CENTER);
+
+        add(center, BorderLayout.CENTER);
+
+        JPanel patientPanel = createPatientInfoPanel();
+        add(patientPanel, BorderLayout.EAST);
 
         JPanel actionPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 10));
 
-        JButton completeButton = new JButton("Complete Consultation");
-        JButton invoiceButton = new JButton("Generate Invoice");
-        JButton refreshButton = new JButton("Refresh");
-
-        actionPanel.add(completeButton);
-        actionPanel.add(invoiceButton);
+        actionPanel.add(startButton);
+        actionPanel.add(completeVisitButton);
         actionPanel.add(refreshButton);
 
         add(actionPanel, BorderLayout.SOUTH);
 
-        completeButton.addActionListener(e -> completeConsultation());
-        invoiceButton.addActionListener(e -> generateInvoice());
-        refreshButton.addActionListener(e -> refreshAll());
+        callNextButton.addActionListener(e -> callNext());
+
+        loadInConsultationEntry();
+        updateButtonStates();
     }
 
-    // ---- Waiting queue section ----
-
-    private JPanel createQueueSection() {
+    private JPanel createWaitingSection() {
 
         JPanel panel = new JPanel(new BorderLayout(8, 8));
         panel.setBorder(BorderFactory.createTitledBorder(
                 BorderFactory.createEtchedBorder(), "Waiting Queue"));
 
-        String[] columns = {"Entry ID", "Patient", "Doctor", "Joined At"};
+        String[] columns = {"Entry ID", "Patient", "Priority", "Joined At"};
         waitingModel = new DefaultTableModel(columns, 0) {
             @Override
             public boolean isCellEditable(int row, int column) {
@@ -135,57 +178,68 @@ public class ConsultationPanel extends JPanel {
 
         panel.add(new JScrollPane(waitingTable), BorderLayout.CENTER);
 
-        JButton callNext = new JButton("Call Next to Consultation");
-        callNext.addActionListener(e -> callNext());
-        panel.add(callNext, BorderLayout.SOUTH);
+        callNextButton = new JButton("Call Next to Consultation");
+        panel.add(callNextButton, BorderLayout.SOUTH);
 
         return panel;
     }
 
-    private void loadWaitingQueue() {
+    private JTabbedPane createTabbedPane() {
 
-        waitingModel.setRowCount(0);
-        try {
-            List<QueueEntry> waiting = queueService.getWaitingQueue(currentDoctorId);
-            for (QueueEntry entry : waiting) {
-                waitingModel.addRow(new Object[]{
-                        entry.getId(),
-                        entry.getPatient().getName(),
-                        entry.getDoctorId(),
-                        entry.getJoinedAt() != null
-                                ? entry.getJoinedAt().toString() : ""
-                });
-            }
-        } catch (Exception e) {
-            showError(e.getMessage());
-        }
+        JTabbedPane tabs = new JTabbedPane();
+        tabs.addTab("Vitals", createVitalsTab());
+        tabs.addTab("Diagnosis and Notes", createDiagnosisTab());
+        tabs.addTab("Prescription", createPrescriptionTab());
+        tabs.addTab("Tests", createTestsTab());
+        return tabs;
     }
 
-    private void callNext() {
+    private JPanel createVitalsTab() {
 
-        if (currentDoctorId == null) {
-            showError("Please select a doctor.");
-            return;
-        }
-        try {
-            queueService.callNext(loggedInUser, currentDoctorId);
-            loadWaitingQueue();
-            loadInConsultation();
-        } catch (Exception e) {
-            showError(e.getMessage());
-        }
+        JPanel panel = new JPanel(new GridLayout(0, 2, 8, 8));
+
+        tempField = new JTextField();
+        systolicField = new JTextField();
+        diastolicField = new JTextField();
+        heartRateField = new JTextField();
+        respiratoryField = new JTextField();
+        oxygenField = new JTextField();
+        weightField = new JTextField();
+        recordedAtField = new JTextField(LocalDateTime.now().toString());
+
+        panel.add(new JLabel("Temperature:"));
+        panel.add(tempField);
+        panel.add(new JLabel("Systolic BP:"));
+        panel.add(systolicField);
+        panel.add(new JLabel("Diastolic BP:"));
+        panel.add(diastolicField);
+        panel.add(new JLabel("Heart Rate:"));
+        panel.add(heartRateField);
+        panel.add(new JLabel("Respiratory Rate:"));
+        panel.add(respiratoryField);
+        panel.add(new JLabel("Oxygen Saturation:"));
+        panel.add(oxygenField);
+        panel.add(new JLabel("Weight:"));
+        panel.add(weightField);
+        panel.add(new JLabel("Recorded At (YYYY-MM-DDTHH:MM):"));
+        panel.add(recordedAtField);
+
+        saveVitalsButton = new JButton("Save Vitals");
+        saveVitalsButton.addActionListener(e -> saveVitals());
+
+        JPanel top = new JPanel(new BorderLayout(8, 8));
+        top.add(panel, BorderLayout.CENTER);
+        top.add(saveVitalsButton, BorderLayout.SOUTH);
+
+        return top;
     }
 
-    // ---- Consultation section ----
-
-    private JPanel createConsultationSection() {
+    private JPanel createDiagnosisTab() {
 
         JPanel panel = new JPanel(new BorderLayout(8, 8));
-        panel.setBorder(BorderFactory.createTitledBorder(
-                BorderFactory.createEtchedBorder(), "Conduct Consultation"));
 
-        selectedEntryLabel = new JLabel("No patient in consultation.");
-        selectedEntryLabel.setFont(new Font("Arial", Font.BOLD, 14));
+        currentEntryLabel = new JLabel("No patient in consultation.");
+        currentEntryLabel.setFont(new Font("Arial", Font.BOLD, 14));
 
         JPanel form = new JPanel(new GridLayout(0, 2, 8, 8));
         diagnosisField = new JTextField();
@@ -199,12 +253,9 @@ public class ConsultationPanel extends JPanel {
         form.add(new JLabel("Consultation Fee:"));
         form.add(feeField);
 
-        JButton conductButton = new JButton("Conduct Consultation");
-        conductButton.addActionListener(e -> conductConsultation());
-
         JPanel top = new JPanel(new BorderLayout(8, 8));
-        top.add(selectedEntryLabel, BorderLayout.WEST);
-        top.add(conductButton, BorderLayout.EAST);
+        top.add(currentEntryLabel, BorderLayout.WEST);
+        top.add(startButton, BorderLayout.EAST);
 
         panel.add(top, BorderLayout.NORTH);
         panel.add(form, BorderLayout.CENTER);
@@ -215,79 +266,9 @@ public class ConsultationPanel extends JPanel {
         return panel;
     }
 
-    private void loadInConsultation() {
-
-        try {
-            List<QueueEntry> inConsultation = queueService.getQueue(currentDoctorId).stream()
-                    .filter(entry -> entry.getStatus() == PatientQueueStatus.IN_CONSULTATION)
-                    .collect(Collectors.toList());
-
-            if (inConsultation.isEmpty()) {
-                selectedEntryLabel.setText("No patient in consultation.");
-                consultationIdLabel.setText("Consultation ID: -");
-                currentConsultationId = null;
-                return;
-            }
-
-            QueueEntry entry = inConsultation.get(0);
-            selectedEntryLabel.setText(
-                    "In consultation: " + entry.getPatient().getName()
-                            + " (Patient " + entry.getPatient().getId() + ")");
-            currentConsultationId = null;
-            consultationIdLabel.setText("Consultation ID: -");
-        } catch (Exception e) {
-            showError(e.getMessage());
-        }
-    }
-
-    private void conductConsultation() {
-
-        if (currentDoctorId == null) {
-            showError("Please select a doctor.");
-            return;
-        }
-
-        try {
-            List<QueueEntry> inConsultation = queueService.getQueue(currentDoctorId).stream()
-                    .filter(entry -> entry.getStatus() == PatientQueueStatus.IN_CONSULTATION)
-                    .collect(Collectors.toList());
-
-            if (inConsultation.isEmpty()) {
-                showError("No patient is currently in consultation for this doctor.");
-                return;
-            }
-
-            QueueEntry entry = inConsultation.get(0);
-            String diagnosis = diagnosisField.getText().trim();
-            String notes = notesField.getText().trim();
-            double fee = Double.parseDouble(feeField.getText().trim());
-
-            Consultation consultation = consultationService.conductConsultation(
-                    loggedInUser, entry.getId(), diagnosis, notes, fee);
-
-            currentConsultationId = consultation.getId();
-            consultationIdLabel.setText("Consultation ID: " + currentConsultationId);
-
-            diagnosisField.setText("");
-            notesField.setText("");
-            feeField.setText("");
-
-            loadPrescriptions();
-            JOptionPane.showMessageDialog(this, "Consultation recorded.");
-        } catch (NumberFormatException e) {
-            showError("Enter a valid consultation fee.");
-        } catch (Exception e) {
-            showError(e.getMessage());
-        }
-    }
-
-    // ---- Prescription section ----
-
-    private JPanel createPrescriptionSection() {
+    private JPanel createPrescriptionTab() {
 
         JPanel panel = new JPanel(new BorderLayout(8, 8));
-        panel.setBorder(BorderFactory.createTitledBorder(
-                BorderFactory.createEtchedBorder(), "Prescriptions"));
 
         medicationCombo = new JComboBox<>();
         loadMedications();
@@ -306,12 +287,12 @@ public class ConsultationPanel extends JPanel {
         form.add(new JLabel("Quantity:"));
         form.add(quantityField);
 
-        JButton issueButton = new JButton("Issue Prescription");
-        issueButton.addActionListener(e -> issuePrescription());
+        addPrescriptionButton = new JButton("Add Prescription");
+        addPrescriptionButton.addActionListener(e -> addPrescription());
 
         JPanel top = new JPanel(new BorderLayout(8, 8));
         top.add(form, BorderLayout.CENTER);
-        top.add(issueButton, BorderLayout.EAST);
+        top.add(addPrescriptionButton, BorderLayout.EAST);
 
         String[] columns = {"Prescription ID", "Medication", "Dosage", "Quantity"};
         prescriptionModel = new DefaultTableModel(columns, 0) {
@@ -327,6 +308,136 @@ public class ConsultationPanel extends JPanel {
         panel.add(new JScrollPane(prescriptionTable), BorderLayout.CENTER);
 
         return panel;
+    }
+
+    private JPanel createTestsTab() {
+
+        JPanel panel = new JPanel(new BorderLayout(8, 8));
+
+        testNameField = new JTextField();
+        testNotesField = new JTextField();
+
+        JPanel form = new JPanel(new GridLayout(0, 2, 8, 8));
+        form.add(new JLabel("Test Name:"));
+        form.add(testNameField);
+        form.add(new JLabel("Notes:"));
+        form.add(testNotesField);
+
+        requestTestButton = new JButton("Request Test");
+        requestTestButton.addActionListener(e -> requestTest());
+
+        JPanel top = new JPanel(new BorderLayout(8, 8));
+        top.add(form, BorderLayout.CENTER);
+        top.add(requestTestButton, BorderLayout.EAST);
+
+        String[] columns = {"Test ID", "Test Name", "Status", "Requested At"};
+        testModel = new DefaultTableModel(columns, 0) {
+            @Override
+            public boolean isCellEditable(int row, int column) {
+                return false;
+            }
+        };
+        testTable = new JTable(testModel);
+        testTable.setRowHeight(24);
+
+        panel.add(top, BorderLayout.NORTH);
+        panel.add(new JScrollPane(testTable), BorderLayout.CENTER);
+
+        return panel;
+    }
+
+    private JPanel createPatientInfoPanel() {
+
+        JPanel panel = new JPanel();
+        panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
+        panel.setBorder(BorderFactory.createTitledBorder(
+                BorderFactory.createEtchedBorder(), "Current Patient"));
+
+        patientNameLabel = new JLabel("Patient: -");
+        patientNameLabel.setFont(new Font("Arial", Font.BOLD, 14));
+
+        patientIdLabel = new JLabel("ID: -");
+
+        JLabel historyLabel = new JLabel("Consultation History:");
+        historyLabel.setFont(new Font("Arial", Font.BOLD, 12));
+
+        String[] columns = {"Consultation ID", "Diagnosis", "Fee", "Created At"};
+        historyModel = new DefaultTableModel(columns, 0) {
+            @Override
+            public boolean isCellEditable(int row, int column) {
+                return false;
+            }
+        };
+        historyTable = new JTable(historyModel);
+        historyTable.setRowHeight(22);
+
+        panel.add(patientNameLabel);
+        panel.add(Box.createVerticalStrut(5));
+        panel.add(patientIdLabel);
+        panel.add(Box.createVerticalStrut(15));
+        panel.add(historyLabel);
+        panel.add(Box.createVerticalStrut(5));
+        panel.add(new JScrollPane(historyTable));
+
+        return panel;
+    }
+
+    private void refreshAll() {
+
+        loadWaitingQueue();
+        loadInConsultationEntry();
+        loadPatientInfo();
+        loadMedications();
+        loadPrescriptions();
+        loadTests();
+        updateButtonStates();
+    }
+
+    private void loadWaitingQueue() {
+
+        waitingModel.setRowCount(0);
+        try {
+            List<QueueEntry> waiting = queueService.getWaitingEntriesForDoctor(currentDoctorId);
+            for (QueueEntry entry : waiting) {
+                waitingModel.addRow(new Object[]{
+                        entry.getId(),
+                        entry.getPatient().getName(),
+                        entry.getPriority() != null ? entry.getPriority().name() : "NORMAL",
+                        entry.getJoinedAt() != null ? entry.getJoinedAt().toString() : ""
+                });
+            }
+        } catch (Exception e) {
+            showError(e.getMessage());
+        }
+    }
+
+    private void loadPatientInfo() {
+
+        if (currentPatientId == null) {
+            patientNameLabel.setText("Patient: -");
+            patientIdLabel.setText("ID: -");
+            historyModel.setRowCount(0);
+            return;
+        }
+
+        try {
+            Patient patient = queueService.findPatientById(currentPatientId);
+            patientNameLabel.setText("Patient: " + patient.getName());
+            patientIdLabel.setText("ID: " + patient.getId());
+
+            historyModel.setRowCount(0);
+            List<Consultation> history = facade.getPatientHistory(currentPatientId);
+            for (Consultation c : history) {
+                historyModel.addRow(new Object[]{
+                        c.getId(),
+                        c.getDiagnosis(),
+                        c.getConsultationFee(),
+                        c.getCreatedAt() != null ? c.getCreatedAt().toString() : ""
+                });
+            }
+        } catch (Exception e) {
+            showError(e.getMessage());
+        }
     }
 
     private void loadMedications() {
@@ -377,10 +488,173 @@ public class ConsultationPanel extends JPanel {
         }
     }
 
-    private void issuePrescription() {
+    private void loadTests() {
+
+        testModel.setRowCount(0);
+        if (currentConsultationId == null) return;
+
+        try {
+            Consultation consultation = consultationService.findConsultationById(currentConsultationId);
+            for (MedicalTestRequest tr : consultation.getMedicalTestRequests()) {
+                testModel.addRow(new Object[]{
+                        tr.getId(),
+                        tr.getTestName(),
+                        tr.getStatus(),
+                        tr.getRequestedAt() != null ? tr.getRequestedAt().toString() : ""
+                });
+            }
+        } catch (Exception e) {
+            showError(e.getMessage());
+        }
+    }
+
+    private void callNext() {
+
+        if (currentDoctorId == null) {
+            showError("Please select a doctor.");
+            return;
+        }
+
+        try {
+            queueService.callNext(loggedInUser, currentDoctorId);
+            loadWaitingQueue();
+            loadInConsultationEntry();
+            updateButtonStates();
+            JOptionPane.showMessageDialog(this, "Next patient called.");
+        } catch (Exception e) {
+            showError(e.getMessage());
+        }
+    }
+
+    private void loadInConsultationEntry() {
+
+        try {
+            List<QueueEntry> all = queueService.getQueue(currentDoctorId);
+            QueueEntry inConsultation = null;
+            for (QueueEntry entry : all) {
+                if (entry.getStatus() == PatientQueueStatus.IN_CONSULTATION) {
+                    inConsultation = entry;
+                    break;
+                }
+            }
+
+            if (inConsultation == null) {
+                currentEntryLabel.setText("No patient in consultation.");
+                consultationIdLabel.setText("Consultation ID: -");
+                currentEntryId = null;
+                currentConsultationId = null;
+                currentPatientId = null;
+                patientNameLabel.setText("Patient: -");
+                patientIdLabel.setText("ID: -");
+                historyModel.setRowCount(0);
+                tabbedPane.setEnabled(false);
+                return;
+            }
+
+            currentEntryId = inConsultation.getId();
+            currentPatientId = inConsultation.getPatient().getId();
+
+            currentEntryLabel.setText(
+                    "In consultation: " + inConsultation.getPatient().getName()
+                            + " (Patient " + currentPatientId + ")");
+
+            loadPatientInfo();
+            tabbedPane.setEnabled(true);
+
+        } catch (Exception e) {
+            showError(e.getMessage());
+        }
+    }
+
+    private void startConsultation() {
+
+        if (currentEntryId == null) {
+            showError("No patient in consultation. Call next first.");
+            return;
+        }
+
+        String diagnosis = diagnosisField.getText().trim();
+        String notes = notesField.getText().trim();
+        double fee;
+        try {
+            fee = Double.parseDouble(feeField.getText().trim());
+        } catch (NumberFormatException e) {
+            showError("Enter a valid consultation fee.");
+            return;
+        }
+
+        try {
+            Consultation consultation = facade.startConsultation(
+                    loggedInUser, currentEntryId, diagnosis, notes, fee);
+
+            currentConsultationId = consultation.getId();
+            consultationIdLabel.setText("Consultation ID: " + currentConsultationId);
+
+            diagnosisField.setText("");
+            notesField.setText("");
+            feeField.setText("");
+
+            loadPrescriptions();
+            loadTests();
+            updateButtonStates();
+            JOptionPane.showMessageDialog(this, "Consultation started.");
+
+        } catch (ValidationException e) {
+            showError("Validation error: " + e.getMessage());
+        } catch (HospitalException e) {
+            showError("Failed to start consultation: " + e.getMessage());
+        } catch (Exception e) {
+            showError(e.getMessage());
+        }
+    }
+
+    private void saveVitals() {
 
         if (currentConsultationId == null) {
-            showError("Conduct a consultation first.");
+            showError("Start a consultation first.");
+            return;
+        }
+
+        try {
+            double temperature = Double.parseDouble(tempField.getText().trim());
+            int systolicBP = Integer.parseInt(systolicField.getText().trim());
+            int diastolicBP = Integer.parseInt(diastolicField.getText().trim());
+            int heartRate = Integer.parseInt(heartRateField.getText().trim());
+            int respiratoryRate = Integer.parseInt(respiratoryField.getText().trim());
+            int oxygenSaturation = Integer.parseInt(oxygenField.getText().trim());
+            double weight = Double.parseDouble(weightField.getText().trim());
+            LocalDateTime recordedAt = LocalDateTime.parse(recordedAtField.getText().trim());
+
+            facade.saveVitals(loggedInUser, currentConsultationId,
+                    temperature, systolicBP, diastolicBP,
+                    heartRate, respiratoryRate, oxygenSaturation,
+                    weight, recordedAt);
+
+            tempField.setText("");
+            systolicField.setText("");
+            diastolicField.setText("");
+            heartRateField.setText("");
+            respiratoryField.setText("");
+            oxygenField.setText("");
+            weightField.setText("");
+
+            JOptionPane.showMessageDialog(this, "Vital signs saved.");
+
+        } catch (NumberFormatException e) {
+            showError("Enter valid numeric values for vital signs.");
+        } catch (ValidationException e) {
+            showError("Validation error: " + e.getMessage());
+        } catch (HospitalException e) {
+            showError("Failed to save vitals: " + e.getMessage());
+        } catch (Exception e) {
+            showError(e.getMessage());
+        }
+    }
+
+    private void addPrescription() {
+
+        if (currentConsultationId == null) {
+            showError("Start a consultation first.");
             return;
         }
 
@@ -395,8 +669,7 @@ public class ConsultationPanel extends JPanel {
             String instructions = instructionsField.getText().trim();
             int quantity = Integer.parseInt(quantityField.getText().trim());
 
-            consultationService.issuePrescription(
-                    loggedInUser, currentConsultationId,
+            facade.addPrescription(loggedInUser, currentConsultationId,
                     medication.getMedicationId(), medication.getName(),
                     dosage, instructions, quantity);
 
@@ -405,68 +678,94 @@ public class ConsultationPanel extends JPanel {
             quantityField.setText("1");
 
             loadPrescriptions();
-            JOptionPane.showMessageDialog(this, "Prescription issued.");
+            JOptionPane.showMessageDialog(this, "Prescription added.");
+
         } catch (NumberFormatException e) {
             showError("Enter a valid quantity.");
+        } catch (ValidationException e) {
+            showError("Validation error: " + e.getMessage());
+        } catch (HospitalException e) {
+            showError("Failed to add prescription: " + e.getMessage());
         } catch (Exception e) {
             showError(e.getMessage());
         }
     }
 
-    // ---- Actions ----
-
-    private void completeConsultation() {
-
-        if (currentDoctorId == null) {
-            showError("Please select a doctor.");
-            return;
-        }
-
-        try {
-            List<QueueEntry> inConsultation = queueService.getQueue(currentDoctorId).stream()
-                    .filter(entry -> entry.getStatus() == PatientQueueStatus.IN_CONSULTATION)
-                    .collect(Collectors.toList());
-
-            if (inConsultation.isEmpty()) {
-                showError("No patient is currently in consultation.");
-                return;
-            }
-
-            QueueEntry entry = inConsultation.get(0);
-            consultationService.completeConsultation(loggedInUser, entry.getId());
-
-            loadWaitingQueue();
-            loadInConsultation();
-            loadPrescriptions();
-            JOptionPane.showMessageDialog(this, "Consultation completed.");
-        } catch (Exception e) {
-            showError(e.getMessage());
-        }
-    }
-
-    private void generateInvoice() {
+    private void requestTest() {
 
         if (currentConsultationId == null) {
-            showError("No consultation to invoice.");
+            showError("Start a consultation first.");
             return;
         }
 
+        String testName = testNameField.getText().trim();
+        String notes = testNotesField.getText().trim();
+
         try {
-            int invoiceId = consultationService.generateInvoice(
-                    loggedInUser, currentConsultationId);
-            JOptionPane.showMessageDialog(
-                    this, "Invoice generated: " + invoiceId);
+            MedicalTestRequest request = facade.requestTest(
+                    loggedInUser, currentConsultationId, testName, notes);
+
+            testNameField.setText("");
+            testNotesField.setText("");
+
+            loadTests();
+            JOptionPane.showMessageDialog(this, "Test requested: " + request.getId());
+
+        } catch (ValidationException e) {
+            showError("Validation error: " + e.getMessage());
+        } catch (HospitalException e) {
+            showError("Failed to request test: " + e.getMessage());
         } catch (Exception e) {
             showError(e.getMessage());
         }
     }
 
-    private void refreshAll() {
+    private void completeVisit() {
 
-        loadWaitingQueue();
-        loadInConsultation();
-        loadPrescriptions();
-        loadMedications();
+        if (currentEntryId == null) {
+            showError("No patient in consultation.");
+            return;
+        }
+
+        try {
+            facade.completeVisit(loggedInUser, currentEntryId);
+
+            currentEntryId = null;
+            currentConsultationId = null;
+            currentPatientId = null;
+            consultationIdLabel.setText("Consultation ID: -");
+            currentEntryLabel.setText("No patient in consultation.");
+            patientNameLabel.setText("Patient: -");
+            patientIdLabel.setText("ID: -");
+            historyModel.setRowCount(0);
+            prescriptionModel.setRowCount(0);
+            testModel.setRowCount(0);
+            tabbedPane.setEnabled(false);
+
+            loadWaitingQueue();
+            loadInConsultationEntry();
+            updateButtonStates();
+            JOptionPane.showMessageDialog(this, "Visit completed.");
+
+        } catch (ValidationException e) {
+            showError("Validation error: " + e.getMessage());
+        } catch (HospitalException e) {
+            showError("Failed to complete visit: " + e.getMessage());
+        } catch (Exception e) {
+            showError(e.getMessage());
+        }
+    }
+
+    private void updateButtonStates() {
+
+        boolean hasEntry = currentEntryId != null;
+        boolean hasConsultation = currentConsultationId != null;
+
+        startButton.setEnabled(hasEntry && !hasConsultation);
+        completeVisitButton.setEnabled(hasConsultation);
+        saveVitalsButton.setEnabled(hasConsultation);
+        addPrescriptionButton.setEnabled(hasConsultation);
+        requestTestButton.setEnabled(hasConsultation);
     }
 
     private void showError(String message) {
