@@ -1,6 +1,7 @@
 package gui;
 
 import model.Doctor;
+import model.Gender;
 import model.Patient;
 import model.PatientQueueStatus;
 import model.PriorityLevel;
@@ -14,6 +15,7 @@ import service.DoctorService;
 import patterns.observer.QueueObserver;
 
 import exception.HospitalException;
+import exception.ValidationException;
 
 import javax.swing.*;
 import javax.swing.table.DefaultTableCellRenderer;
@@ -28,7 +30,7 @@ public class PatientQueuePanel extends JPanel implements QueueObserver {
     private User loggedInUser;
     private PatientQueueService queueService;
     private DoctorService doctorService;
-
+    private JComboBox<Gender> genderComboBox = new JComboBox<>(Gender.values());
     private JTable queueTable;
     private DefaultTableModel tableModel;
     private JLabel waitingLabel;
@@ -194,12 +196,12 @@ public class PatientQueuePanel extends JPanel implements QueueObserver {
         }
     }
 
-    private void addToQueueDialog() {
+   private void addToQueueDialog() {
 
         JTextField idField = new JTextField();
         JTextField nameField = new JTextField();
         JTextField phoneField = new JTextField();
-        JTextField genderField = new JTextField();
+        JComboBox<Gender> genderComboBox = new JComboBox<>(Gender.values());
 
         JComboBox<Doctor> doctorCombo = new JComboBox<>();
         loadDoctors(doctorCombo);
@@ -220,11 +222,11 @@ public class PatientQueuePanel extends JPanel implements QueueObserver {
                 Patient patient = queueService.findPatientById(pid);
                 nameField.setText(patient.getName());
                 phoneField.setText(patient.getPhone());
-                genderField.setText(patient.getGender() == null ? "" : patient.getGender());
+                genderComboBox.setSelectedItem(patient.getGender());
             } catch (Exception ex) {
                 showError(ex.getMessage());
             }
-        });
+        }); // <-- was missing
 
         JPanel idPanel = new JPanel(new BorderLayout(5, 0));
         idPanel.add(idField, BorderLayout.CENTER);
@@ -238,7 +240,7 @@ public class PatientQueuePanel extends JPanel implements QueueObserver {
         panel.add(new JLabel("Phone:"));
         panel.add(phoneField);
         panel.add(new JLabel("Gender:"));
-        panel.add(genderField);
+        panel.add(genderComboBox); 
         panel.add(new JLabel("Doctor:"));
         panel.add(doctorCombo);
         panel.add(new JLabel("Priority:"));
@@ -256,14 +258,14 @@ public class PatientQueuePanel extends JPanel implements QueueObserver {
             String patientId = idField.getText().trim();
             String name = nameField.getText().trim();
             String phone = phoneField.getText().trim();
-            String gender = genderField.getText().trim();
+            Gender gender = (Gender) genderComboBox.getSelectedItem();
             Doctor selectedDoctor = (Doctor) doctorCombo.getSelectedItem();
 
             if (selectedDoctor == null) {
                 throw new IllegalArgumentException("Please select a doctor.");
             }
-
             QueueEntry entry;
+
             boolean existing;
             try {
                 queueService.findPatientById(patientId);
@@ -297,7 +299,8 @@ public class PatientQueuePanel extends JPanel implements QueueObserver {
             doctorId = loggedInUser.getId();
         } else {
             QueueEntry entry = getSelectedEntry();
-            if (entry == null) return;
+            if (entry == null)
+                return;
             doctorId = entry.getDoctorId();
         }
 
@@ -307,8 +310,8 @@ public class PatientQueuePanel extends JPanel implements QueueObserver {
         } catch (Exception e) {
             showError(e.getMessage());
         }
-    }
-
+    }       
+    
     private void completeEntry() {
 
         QueueEntry entry = getSelectedEntry();

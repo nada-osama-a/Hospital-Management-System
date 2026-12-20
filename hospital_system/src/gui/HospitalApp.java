@@ -1,29 +1,12 @@
 package gui;
 
-import model.Administrator;
-import model.Department;
-import model.Doctor;
-import model.Patient;
-import model.WorkSchedule;
+import model.*;
 
-import service.AuthService;
-import service.BillingService;
-import service.ConsultationService;
-import service.DepartmentService;
-import service.DoctorService;
-import service.PatientQueueService;
-import service.PharmacyService;
-import service.UserService;
+import service.*;
 
 import factory.UserFactory;
 
-import repository.AppointmentRepository;
-import repository.ConsultationRepository;
-import repository.DepartmentRepository;
-import repository.PatientRepository;
-import repository.PrescriptionRepository;
-import repository.QueueEntryRepository;
-import repository.UserRepository;
+import repository.*;
 
 import util.PasswordUtil;
 
@@ -164,7 +147,9 @@ public class HospitalApp {
         try {
             if (!patientRepository.findById("P1").isPresent()) {
                 patientRepository.save(new Patient(
-                        "P1", "John Doe", "555-0101", "Male", null, null));
+                        "P1", "John Doe", LocalDate.of(1990, 5, 15),
+                        Gender.MALE, "555-1234", "123 Main St",
+                        "Jane Doe: 555-5678"));
             }
         } catch (Exception ignored) {
         }

@@ -4,25 +4,9 @@ import exception.HospitalException;
 import exception.UnauthorizedAccessException;
 import exception.ValidationException;
 
-import model.Appointment;
-import model.AppointmentStatus;
-import model.Consultation;
-import model.InvoiceItem;
-import model.MedicalTestRequest;
-import model.Patient;
-import model.PatientQueueStatus;
-import model.Prescription;
-import model.QueueEntry;
-import model.Role;
-import model.TestStatus;
-import model.User;
-import model.VitalSigns;
-import model.Doctor;
+import model.*;
 
-import repository.AppointmentRepository;
-import repository.ConsultationRepository;
-import repository.PatientRepository;
-import repository.PrescriptionRepository;
+import repository.*;
 
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -109,7 +93,8 @@ public class ConsultationService {
                 UUID.randomUUID().toString(),
                 patientId,
                 doctorId,
-                appointmentDateTime,
+                appointmentDateTime.toLocalDate(),
+                appointmentDateTime.toLocalTime(),
                 reason,
                 consultationFee
         );

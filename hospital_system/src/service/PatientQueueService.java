@@ -4,12 +4,7 @@ import exception.HospitalException;
 import exception.UnauthorizedAccessException;
 import exception.ValidationException;
 
-import model.Patient;
-import model.PatientQueueStatus;
-import model.PriorityLevel;
-import model.QueueEntry;
-import model.Role;
-import model.User;
+import model.*;
 
 import repository.PatientRepository;
 import repository.QueueEntryRepository;
@@ -215,7 +210,7 @@ public class PatientQueueService {
 
     // Register a new patient and add them to the queue in one step
     public synchronized QueueEntry registerAndQueue(User actor, String patientId, String name,
-                                       String phone, String gender,
+                                       String phone, Gender gender,
                                        String doctorId)
             throws HospitalException {
 
@@ -237,7 +232,7 @@ public class PatientQueueService {
                     "Patient is already waiting in this doctor's queue.");
         }
 
-        Patient patient = new Patient(patientId, name, phone, gender, null, null);
+        Patient patient = new Patient(patientId, name, null, gender, phone, null, null);
         patientRepository.save(patient);
 
         QueueEntry entry = new QueueEntry(
@@ -266,7 +261,7 @@ public class PatientQueueService {
     }
 
     public synchronized QueueEntry registerAndQueue(User actor, String patientId, String name,
-                                       String phone, String gender,
+                                       String phone, Gender gender,
                                        String doctorId, PriorityLevel priority)
             throws HospitalException {
 
@@ -291,7 +286,7 @@ public class PatientQueueService {
         PriorityLevel effectivePriority = priority == null
                 ? PriorityLevel.NORMAL : priority;
 
-        Patient patient = new Patient(patientId, name, phone, gender, null, null);
+        Patient patient = new Patient(patientId, name, null, gender, phone, null, null);
         patientRepository.save(patient);
 
         QueueEntry entry = new QueueEntry(
