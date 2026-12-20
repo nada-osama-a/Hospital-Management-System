@@ -35,9 +35,8 @@ public class PatientTest {
 
         System.out.println("PatientTest");
 
-        Patient p = new Patient("P1", "John Doe", "555-0101", "Male",
-                LocalDate.of(1980, Month.JANUARY, 15), "123 Main St");
-
+            Patient p = new Patient("P1", "John Doe", "555-0101", "Male",
+                    LocalDate.of(1980, Month.JANUARY, 15), "123 Main St");
         check(p.getId().equals("P1"), "getId");
         check(p.getName().equals("John Doe"), "getName");
         check(p.getPhone().equals("555-0101"), "getPhone");

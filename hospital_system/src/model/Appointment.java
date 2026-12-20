@@ -1,29 +1,43 @@
 package model;
 
-import java.io.Serializable;
-import java.time.LocalDateTime;
-import java.util.Objects;
-
+import exception.ValidationException;
+import patterns.state.AppointmentStateFactory;
 import repository.Identifiable;
+
+import java.io.Serializable;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.Objects;
 
 public class Appointment implements Serializable, Identifiable<String> {
 
     private static final long serialVersionUID = 1L;
 
+    // Every appointment has the same fixed length
+    public static final Duration SLOT_LENGTH = Duration.ofMinutes(30);
+
     private String id;
     private String patientId;
     private String doctorId;
-    private LocalDateTime appointmentDateTime;
-    private AppointmentStatus status;
+    private LocalDate date;
+    private LocalTime startTime;
     private String reason;
+
+    // Doctor's fee at the time of booking (later fee changes do not affect it)
     private double consultationFee;
 
+    // Only the enum is stored on disk. The State object is looked up from it.
+    private AppointmentStatus status;
+
     public Appointment(String id, String patientId, String doctorId,
-                       LocalDateTime appointmentDateTime, String reason,
-                       double consultationFee) {
+                       LocalDate date, LocalTime startTime,
+                       String reason, double consultationFee) {
 
         if (id == null || id.trim().isEmpty()) {
-            throw new IllegalArgumentException("Appointment ID cannot be empty.");
+            throw new IllegalArgumentException(
+                    "Appointment ID cannot be empty.");
         }
 
         if (patientId == null || patientId.trim().isEmpty()) {
@@ -34,90 +48,123 @@ public class Appointment implements Serializable, Identifiable<String> {
             throw new IllegalArgumentException("Doctor ID is required.");
         }
 
-        if (appointmentDateTime == null) {
-            throw new IllegalArgumentException("Appointment date/time is required.");
+        if (date == null || startTime == null) {
+            throw new IllegalArgumentException(
+                    "Appointment date and time are required.");
         }
 
         if (reason == null || reason.trim().isEmpty()) {
             throw new IllegalArgumentException("Reason cannot be empty.");
         }
 
-        if (Double.isNaN(consultationFee) || Double.isInfinite(consultationFee)
+        if (Double.isNaN(consultationFee)
+                || Double.isInfinite(consultationFee)
                 || consultationFee < 0) {
-            throw new IllegalArgumentException("Consultation fee must be valid.");
+            throw new IllegalArgumentException(
+                    "Consultation fee must be valid.");
         }
 
         this.id = id.trim();
         this.patientId = patientId.trim();
         this.doctorId = doctorId.trim();
-        this.appointmentDateTime = appointmentDateTime;
-        this.status = AppointmentStatus.SCHEDULED;
+        this.date = date;
+        this.startTime = startTime;
         this.reason = reason.trim();
         this.consultationFee = consultationFee;
+        this.status = AppointmentStatus.SCHEDULED;
     }
 
     public String getId() {
         return id;
     }
 
-    public void setId(String id) {
-        this.id = id;
-    }
-
     public String getPatientId() {
         return patientId;
-    }
-
-    public void setPatientId(String patientId) {
-        this.patientId = patientId;
     }
 
     public String getDoctorId() {
         return doctorId;
     }
 
-    public void setDoctorId(String doctorId) {
-        this.doctorId = doctorId;
+    public LocalDate getDate() {
+        return date;
+    }
+
+    public LocalTime getStartTime() {
+        return startTime;
     }
 
     public LocalDateTime getAppointmentDateTime() {
-        return appointmentDateTime;
+        return LocalDateTime.of(date, startTime);
     }
+    
+    
 
-    public void setAppointmentDateTime(LocalDateTime appointmentDateTime) {
-        this.appointmentDateTime = appointmentDateTime;
-    }
-
-    public AppointmentStatus getStatus() {
-        return status;
-    }
-
-    public void setStatus(AppointmentStatus status) {
-        this.status = status;
+    public LocalTime getEndTime() {
+        return startTime.plus(SLOT_LENGTH);
     }
 
     public String getReason() {
         return reason;
     }
 
-    public void setReason(String reason) {
-        this.reason = reason;
-    }
-
     public double getConsultationFee() {
         return consultationFee;
     }
 
-    public void setConsultationFee(double consultationFee) {
-        this.consultationFee = consultationFee;
+    public void setStatus(AppointmentStatus status) {
+        this.status = status;
+    }
+    public AppointmentStatus getStatus() {
+        return status;
     }
 
-    public boolean isScheduled() {
-        return status == AppointmentStatus.SCHEDULED;
+    // Cancelled and no-show appointments free their time slot
+    public boolean occupiesSlot() {
+        return status != AppointmentStatus.CANCELLED
+                && status != AppointmentStatus.NO_SHOW;
     }
 
-    public boolean isCompleted() {
-        return status == AppointmentStatus.COMPLETED;
+    // Still waiting to be finished (not completed, cancelled or no-show)
+    public boolean isOpen() {
+        return status == AppointmentStatus.SCHEDULED
+                || status == AppointmentStatus.CHECKED_IN
+                || status == AppointmentStatus.IN_PROGRESS;
+    }
+
+    // Do the two appointments share any time on the same day?
+    public boolean overlaps(LocalDate otherDate, LocalTime otherStart) {
+
+        if (!date.equals(otherDate)) {
+            return false;
+        }
+
+        LocalTime otherEnd = otherStart.plus(SLOT_LENGTH);
+
+        return startTime.isBefore(otherEnd)
+                && otherStart.isBefore(getEndTime());
+    }
+
+    // ===== State transitions (the current state decides what is allowed) =====
+
+    public void checkIn() throws ValidationException {
+        status = AppointmentStateFactory.getState(status).checkIn();
+    }
+
+    public void start() throws ValidationException {
+        status = AppointmentStateFactory.getState(status).start();
+    }
+
+    public void complete() throws ValidationException {
+        status = AppointmentStateFactory.getState(status).complete();
+    }
+
+    public void cancel() throws ValidationException {
+        status = AppointmentStateFactory.getState(status).cancel();
+    }
+
+    public void markNoShow() throws ValidationException {
+        status = AppointmentStateFactory.getState(status).markNoShow();
     }
 
     @Override
@@ -136,6 +183,7 @@ public class Appointment implements Serializable, Identifiable<String> {
     @Override
     public String toString() {
         return "Appointment[id=" + id + ", patientId=" + patientId
-                + ", doctorId=" + doctorId + ", status=" + status + "]";
+                + ", doctorId=" + doctorId + ", date=" + date
+                + ", time=" + startTime + ", status=" + status + "]";
     }
 }
