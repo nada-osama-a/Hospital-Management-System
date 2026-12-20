@@ -6,7 +6,11 @@ import java.time.LocalDateTime;
 
 import model.*;
 
-public class Medication { // stores information about a medication in the hospital's inventory
+import java.io.Serializable;
+
+public class Medication implements Serializable { // stores information about a medication in the hospital's inventory
+
+    private static final long serialVersionUID = 1L;
 
     private String medicationId;
     private String name;

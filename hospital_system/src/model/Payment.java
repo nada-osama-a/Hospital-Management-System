@@ -3,7 +3,11 @@ package model;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
-public final class Payment { // records each payment made by the patient
+import java.io.Serializable;
+
+public final class Payment implements Serializable { // records each payment made by the patient
+    private static final long serialVersionUID = 1L;
+    
     private final int paymentId;
     private final int invoiceId;
     private final BigDecimal amount;

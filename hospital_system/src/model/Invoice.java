@@ -8,7 +8,10 @@ import patterns.composite.InvoiceComponent;
 import patterns.pricing.DiscountStrategy;
 import patterns.pricing.NoDiscount;
 
-public class Invoice {
+import java.io.Serializable;
+
+public class Invoice implements Serializable {
+    private static final long serialVersionUID = 1L;
 
     private int invoiceId;
     private String patientId;

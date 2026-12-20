@@ -3,7 +3,11 @@ package model;
 import java.math.BigDecimal;
 import patterns.composite.InvoiceComponent;
 
-public final class InvoiceItem implements InvoiceComponent {
+import java.io.Serializable;
+
+public final class InvoiceItem implements InvoiceComponent, Serializable {
+
+    private static final long serialVersionUID = 1L;
 
     private final String description;
     private final int quantity;
