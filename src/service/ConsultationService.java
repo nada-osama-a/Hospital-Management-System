@@ -126,7 +126,7 @@ public class ConsultationService {
 
     // ---- Facade: check a patient in (add to live queue) ----
 
-    public QueueEntry checkIn(User actor, String appointmentId)
+    public synchronized QueueEntry checkIn(User actor, String appointmentId)
             throws HospitalException {
 
         authService.requireRole(actor, Role.ADMIN, Role.DOCTOR, Role.RECEPTIONIST);
@@ -153,7 +153,7 @@ public class ConsultationService {
 
     // ---- Facade: call the next patient from a doctor's queue ----
 
-    public QueueEntry callNext(User actor, String doctorId)
+    public synchronized QueueEntry callNext(User actor, String doctorId)
             throws HospitalException {
 
         authService.requireRole(actor, Role.ADMIN, Role.DOCTOR, Role.RECEPTIONIST);
@@ -163,9 +163,9 @@ public class ConsultationService {
 
     // ---- Facade: conduct a consultation ----
 
-    public Consultation conductConsultation(User actor, String entryId,
-                                            String diagnosis, String notes,
-                                            double consultationFee)
+    public synchronized Consultation conductConsultation(User actor, String entryId,
+                                             String diagnosis, String notes,
+                                             double consultationFee)
             throws HospitalException {
 
         authService.requireRole(actor, Role.ADMIN, Role.DOCTOR);
@@ -216,11 +216,11 @@ public class ConsultationService {
 
     // ---- Facade: issue a prescription (deducts pharmacy stock) ----
 
-    public Prescription issuePrescription(User actor, String consultationId,
-                                          String medicationId,
-                                          String medicationName,
-                                          String dosage, String instructions,
-                                          int quantity)
+    public synchronized Prescription issuePrescription(User actor, String consultationId,
+                                           String medicationId,
+                                           String medicationName,
+                                           String dosage, String instructions,
+                                           int quantity)
             throws HospitalException {
 
         authService.requireRole(actor, Role.ADMIN, Role.DOCTOR);
@@ -282,7 +282,7 @@ public class ConsultationService {
         return prescription;
     }
 
-    public void recordVitalSigns(String consultationId, VitalSigns vitalSigns)
+    public synchronized void recordVitalSigns(String consultationId, VitalSigns vitalSigns)
             throws HospitalException {
 
         Validator.requireText(consultationId, "Consultation ID");
@@ -304,8 +304,8 @@ public class ConsultationService {
         }
     }
 
-    public MedicalTestRequest requestTest(String consultationId, String testName,
-                                          String notes)
+    public synchronized MedicalTestRequest requestTest(String consultationId, String testName,
+                                           String notes)
             throws HospitalException {
 
         Validator.requireText(consultationId, "Consultation ID");
@@ -335,7 +335,7 @@ public class ConsultationService {
         return request;
     }
 
-    public void cancelTest(String testId) throws HospitalException {
+    public synchronized void cancelTest(String testId) throws HospitalException {
 
         Validator.requireText(testId, "Test ID");
 
@@ -372,7 +372,7 @@ public class ConsultationService {
 
     // ---- Facade: complete the consultation (queue + appointment) ----
 
-    public void completeConsultation(User actor, String entryId)
+    public synchronized void completeConsultation(User actor, String entryId)
             throws HospitalException {
 
         authService.requireRole(actor, Role.ADMIN, Role.DOCTOR, Role.RECEPTIONIST);

@@ -15,6 +15,8 @@ import repository.PatientRepository;
 import repository.QueueEntryRepository;
 
 import patterns.observer.QueueObserver;
+import patterns.strategy.PriorityThenArrivalStrategy;
+import patterns.strategy.QueueOrderingStrategy;
 import util.Validator;
 
 import java.time.Duration;
@@ -34,16 +36,28 @@ public class PatientQueueService {
     private final List<QueueEntry> queue = new ArrayList<>();
     private final List<QueueObserver> observers = new ArrayList<>();
     private int nextTokenNumber = 1;
+    private final QueueOrderingStrategy orderingStrategy;
 
     public PatientQueueService(PatientRepository patientRepository,
                                QueueEntryRepository queueEntryRepository,
                                DoctorService doctorService,
                                AuthService authService) {
 
+        this(patientRepository, queueEntryRepository, doctorService, authService,
+                new PriorityThenArrivalStrategy());
+    }
+
+    public PatientQueueService(PatientRepository patientRepository,
+                               QueueEntryRepository queueEntryRepository,
+                               DoctorService doctorService,
+                               AuthService authService,
+                               QueueOrderingStrategy orderingStrategy) {
+
         this.patientRepository = patientRepository;
         this.queueEntryRepository = queueEntryRepository;
         this.doctorService = doctorService;
         this.authService = authService;
+        this.orderingStrategy = orderingStrategy;
 
         loadQueueFromPersistence();
     }
@@ -109,7 +123,7 @@ public class PatientQueueService {
         }
     }
 
-    public QueueEntry addToQueue(User actor, String patientId, String doctorId)
+    public synchronized QueueEntry addToQueue(User actor, String patientId, String doctorId)
             throws HospitalException {
 
         authService.requireRole(actor, Role.ADMIN, Role.DOCTOR, Role.RECEPTIONIST);
@@ -152,8 +166,8 @@ public class PatientQueueService {
         return entry;
     }
 
-    public QueueEntry addToQueue(User actor, String patientId, String doctorId,
-                                 PriorityLevel priority)
+    public synchronized QueueEntry addToQueue(User actor, String patientId, String doctorId,
+                                  PriorityLevel priority)
             throws HospitalException {
 
         authService.requireRole(actor, Role.ADMIN, Role.DOCTOR, Role.RECEPTIONIST);
@@ -200,7 +214,7 @@ public class PatientQueueService {
     }
 
     // Register a new patient and add them to the queue in one step
-    public QueueEntry registerAndQueue(User actor, String patientId, String name,
+    public synchronized QueueEntry registerAndQueue(User actor, String patientId, String name,
                                        String phone, String gender,
                                        String doctorId)
             throws HospitalException {
@@ -251,7 +265,7 @@ public class PatientQueueService {
         return entry;
     }
 
-    public QueueEntry registerAndQueue(User actor, String patientId, String name,
+    public synchronized QueueEntry registerAndQueue(User actor, String patientId, String name,
                                        String phone, String gender,
                                        String doctorId, PriorityLevel priority)
             throws HospitalException {
@@ -305,7 +319,7 @@ public class PatientQueueService {
         return entry;
     }
 
-    public QueueEntry callNext(User actor, String doctorId)
+    public synchronized QueueEntry callNext(User actor, String doctorId)
             throws HospitalException {
 
         authService.requireRole(actor, Role.ADMIN, Role.DOCTOR, Role.RECEPTIONIST);
@@ -317,16 +331,7 @@ public class PatientQueueService {
         QueueEntry next = queue.stream()
                 .filter(entry -> doctorId.equals(entry.getDoctorId()))
                 .filter(QueueEntry::isWaiting)
-                .sorted((a, b) -> {
-                    int cmp = Integer.compare(
-                            b.getPriority().getValue(),
-                            a.getPriority().getValue()
-                    );
-                    if (cmp != 0) {
-                        return cmp;
-                    }
-                    return a.getJoinedAt().compareTo(b.getJoinedAt());
-                })
+                .sorted(orderingStrategy)
                 .findFirst()
                 .orElseThrow(() -> new ValidationException(
                         "No waiting patients in this doctor's queue."));
@@ -346,7 +351,7 @@ public class PatientQueueService {
         return next;
     }
 
-    public void completeEntry(User actor, String entryId)
+    public synchronized void completeEntry(User actor, String entryId)
             throws HospitalException {
 
         authService.requireRole(actor, Role.ADMIN, Role.DOCTOR, Role.RECEPTIONIST);
@@ -373,7 +378,7 @@ public class PatientQueueService {
         notifyObservers();
     }
 
-    public void cancelEntry(User actor, String entryId)
+    public synchronized void cancelEntry(User actor, String entryId)
             throws HospitalException {
 
         authService.requireRole(actor, Role.ADMIN, Role.DOCTOR, Role.RECEPTIONIST);
@@ -400,7 +405,7 @@ public class PatientQueueService {
         notifyObservers();
     }
 
-    public void markNoShow(User actor, String entryId)
+    public synchronized void markNoShow(User actor, String entryId)
             throws HospitalException {
 
         authService.requireRole(actor, Role.ADMIN, Role.DOCTOR, Role.RECEPTIONIST);
@@ -496,15 +501,7 @@ public class PatientQueueService {
         return queue.stream()
                 .filter(entry -> doctorId.equals(entry.getDoctorId()))
                 .filter(QueueEntry::isWaiting)
-                .sorted((a, b) -> {
-                    int cmp = Integer.compare(
-                            b.getPriority().getValue(),
-                            a.getPriority().getValue());
-                    if (cmp != 0) {
-                        return cmp;
-                    }
-                    return a.getJoinedAt().compareTo(b.getJoinedAt());
-                })
+                .sorted(orderingStrategy)
                 .collect(Collectors.toList());
     }
 
