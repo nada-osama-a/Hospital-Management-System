@@ -191,8 +191,89 @@ public class PatientQueueServiceTest implements QueueObserver {
         check(reloadedEntry.getTokenNumber() != null,
                 "reload generates token");
 
+        runNewMethodTests();
+
         System.out.println("PatientQueueServiceTest results: passed=" + passed + " failed=" + failed);
         if (failed > 0) System.exit(1);
+    }
+
+    private void runNewMethodTests() throws Exception {
+        System.out.println("  New method tests");
+
+        Path counterDir = Files.createTempDirectory("pqcounter");
+        UserRepository cuRepo = new UserRepository(counterDir.resolve("users.dat").toString());
+        DepartmentRepository cdRepo = new DepartmentRepository(counterDir.resolve("departments.dat").toString());
+        PatientRepository cpRepo = new PatientRepository(counterDir.resolve("patients.dat").toString());
+        QueueEntryRepository cqRepo = new QueueEntryRepository(counterDir.resolve("queue.dat").toString());
+        AuthService cAuth = new AuthService(cuRepo);
+        DoctorService cDocSvc = new DoctorService(cuRepo, cdRepo, cAuth);
+        PatientQueueService cq = new PatientQueueService(cpRepo, cqRepo, cDocSvc, cAuth);
+
+        User cAdmin = new Administrator("CADM1", "Admin", "admin", PasswordUtil.hash("pw"));
+        Set<DayOfWeek> cDays = EnumSet.of(DayOfWeek.MONDAY);
+        WorkSchedule cSchedule = new WorkSchedule(cDays, LocalTime.of(9, 0), LocalTime.of(17, 0));
+        Doctor cDoc1 = new Doctor("CDOC1", "Dr. C", "dc", PasswordUtil.hash("pw"), "Cardiology", "D1", cSchedule, 100.0);
+        Doctor cDoc2 = new Doctor("CDOC2", "Dr. D", "dd", PasswordUtil.hash("pw"), "Cardiology", "D2", cSchedule, 100.0);
+        cuRepo.save(cAdmin);
+        cuRepo.save(cDoc1);
+        cuRepo.save(cDoc2);
+
+        cq.registerAndQueue(cAdmin, "CP1", "One", "555-1", "M", "CDOC1");
+        cq.registerAndQueue(cAdmin, "CP2", "Two", "555-2", "F", "CDOC1", PriorityLevel.URGENT);
+        cq.registerAndQueue(cAdmin, "CP3", "Three", "555-3", "M", "CDOC2");
+
+        check(cq.getWaitingCount() == 3, "getWaitingCount all waiting");
+        check(cq.getWaitingCount("CDOC1") == 2, "getWaitingCount CDOC1");
+        check(cq.getWaitingCount("CDOC2") == 1, "getWaitingCount CDOC2");
+        check(cq.getInConsultationCount() == 0, "in consultation 0");
+
+        QueueEntry called = cq.callNext(cAdmin, "CDOC1");
+        check(cq.getInConsultationCount() == 1, "in consultation after call");
+        check(cq.getWaitingCount("CDOC1") == 1, "waiting CDOC1 after call");
+
+        cq.completeEntry(cAdmin, called.getId());
+        check(cq.getCompletedTodayCount() >= 1, "completed today >= 1");
+        check(called.getCompletedAt() != null, "completed at set");
+
+        QueueEntry toCancel = cq.getWaitingQueue("CDOC1").get(0);
+        cq.cancelEntry(cAdmin, toCancel.getId());
+        check(cq.getWaitingCount("CDOC1") == 0, "waiting CDOC1 0 after cancel");
+
+        cq.registerAndQueue(cAdmin, "CP4", "Four", "555-4", "M", "CDOC1");
+        QueueEntry ns = cq.getWaitingQueue("CDOC1").get(0);
+        cq.markNoShow(cAdmin, ns.getId());
+        check(ns.getStatus() == PatientQueueStatus.NO_SHOW, "no show status");
+
+        double avg = cq.getAverageWaitMinutes();
+        check(avg >= 0, "average wait >= 0 with data");
+
+        cq.registerAndQueue(cAdmin, "CP5", "Five", "555-5", "M", "CDOC1", PriorityLevel.NORMAL);
+        cq.registerAndQueue(cAdmin, "CP6", "Six", "555-6", "M", "CDOC1", PriorityLevel.URGENT);
+        List<QueueEntry> waiting = cq.getWaitingEntriesForDoctor("CDOC1");
+        check(waiting.size() == 2, "waiting entries CDOC1 size 2");
+        check(waiting.get(0).getPriority() == PriorityLevel.URGENT, "urgent first");
+        check(waiting.get(1).getPriority() == PriorityLevel.NORMAL, "normal second");
+
+        check(cq.getWaitingCount("NOPE") == 0, "unknown doctor waiting 0");
+        check(cq.getWaitingEntriesForDoctor("NOPE").isEmpty(), "unknown doctor empty list");
+
+        // average without data
+        Path emptyDir = Files.createTempDirectory("pqempty");
+        UserRepository euRepo = new UserRepository(emptyDir.resolve("users.dat").toString());
+        DepartmentRepository edRepo = new DepartmentRepository(emptyDir.resolve("departments.dat").toString());
+        PatientRepository epRepo = new PatientRepository(emptyDir.resolve("patients.dat").toString());
+        QueueEntryRepository eqRepo = new QueueEntryRepository(emptyDir.resolve("queue.dat").toString());
+        AuthService eAuth = new AuthService(euRepo);
+        DoctorService eDocSvc = new DoctorService(euRepo, edRepo, eAuth);
+        PatientQueueService eq = new PatientQueueService(epRepo, eqRepo, eDocSvc, eAuth);
+        User eAdmin = new Administrator("EADM1", "Admin", "admin", PasswordUtil.hash("pw"));
+        Set<DayOfWeek> eDays = EnumSet.of(DayOfWeek.MONDAY);
+        WorkSchedule eSchedule = new WorkSchedule(eDays, LocalTime.of(9, 0), LocalTime.of(17, 0));
+        Doctor eDoc1 = new Doctor("EDOC1", "Dr. E", "de", PasswordUtil.hash("pw"), "Cardiology", "D1", eSchedule, 100.0);
+        euRepo.save(eAdmin);
+        euRepo.save(eDoc1);
+        eq.registerAndQueue(eAdmin, "EP1", "One", "555-1", "M", "EDOC1");
+        check(eq.getAverageWaitMinutes() == 0, "average wait 0 no data");
     }
 
     public static void main(String[] args) throws Exception {

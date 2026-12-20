@@ -17,6 +17,8 @@ import repository.QueueEntryRepository;
 import patterns.observer.QueueObserver;
 import util.Validator;
 
+import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -448,6 +450,62 @@ public class PatientQueueService {
     public int getWaitingCount(String doctorId) throws HospitalException {
 
         return getWaitingQueue(doctorId).size();
+    }
+
+    public int getWaitingCount() throws HospitalException {
+
+        return (int) queue.stream()
+                .filter(QueueEntry::isWaiting)
+                .count();
+    }
+
+    public int getInConsultationCount() throws HospitalException {
+
+        return (int) queue.stream()
+                .filter(entry -> entry.getStatus() == PatientQueueStatus.IN_CONSULTATION)
+                .count();
+    }
+
+    public int getCompletedTodayCount() throws HospitalException {
+
+        LocalDateTime today = LocalDateTime.now();
+        return (int) queue.stream()
+                .filter(entry -> entry.getStatus() == PatientQueueStatus.COMPLETED)
+                .filter(entry -> entry.getCompletedAt() != null
+                        && entry.getCompletedAt().toLocalDate().equals(today.toLocalDate()))
+                .count();
+    }
+
+    public double getAverageWaitMinutes() throws HospitalException {
+
+        List<Long> waits = queue.stream()
+                .filter(entry -> entry.getJoinedAt() != null && entry.getCalledAt() != null)
+                .mapToLong(entry -> Duration.between(entry.getJoinedAt(), entry.getCalledAt()).toMinutes())
+                .boxed()
+                .collect(Collectors.toList());
+
+        if (waits.isEmpty()) {
+            return 0;
+        }
+
+        return waits.stream().mapToLong(Long::longValue).average().orElse(0);
+    }
+
+    public List<QueueEntry> getWaitingEntriesForDoctor(String doctorId) throws HospitalException {
+
+        return queue.stream()
+                .filter(entry -> doctorId.equals(entry.getDoctorId()))
+                .filter(QueueEntry::isWaiting)
+                .sorted((a, b) -> {
+                    int cmp = Integer.compare(
+                            b.getPriority().getValue(),
+                            a.getPriority().getValue());
+                    if (cmp != 0) {
+                        return cmp;
+                    }
+                    return a.getJoinedAt().compareTo(b.getJoinedAt());
+                })
+                .collect(Collectors.toList());
     }
 
     public QueueEntry findEntryById(String entryId) throws HospitalException {
