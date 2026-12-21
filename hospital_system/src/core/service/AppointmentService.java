@@ -211,11 +211,15 @@ public class AppointmentService {
             throw new ValidationException("Date is required.");
         }
 
-        return getAppointmentsByDoctor(doctorId)
-                .stream()
-                .filter(appointment -> appointment.getDate().equals(date))
-                .filter(Appointment::occupiesSlot)
-                .collect(Collectors.toList());
+        List<Appointment> result = new ArrayList<>();
+        for (Appointment appointment : getAppointmentsByDoctor(doctorId)) {
+            if (appointment != null
+                    && date.equals(appointment.getDate())
+                    && appointment.occupiesSlot()) {
+                result.add(appointment);
+            }
+        }
+        return result;
     }
 
     public List<LocalTime> getAvailableSlots(String doctorId,
