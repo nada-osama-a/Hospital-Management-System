@@ -142,7 +142,7 @@ public class ConsultationPanel extends JPanel implements Refreshable {
 
     private String resolveDoctorId() {
 
-        if (loggedInUser.getRole() == Role.DOCTOR) {
+        if (loggedInUser.getRole() == Role.DOCTOR || loggedInUser.getRole() == Role.ADMIN) {
             return loggedInUser.getId();
         }
 
@@ -267,7 +267,9 @@ public class ConsultationPanel extends JPanel implements Refreshable {
         String[] columns = {
                 "Entry ID",
                 "Patient",
+                "Doctor",
                 "Priority",
+                "Status",
                 "Joined At"
         };
 
@@ -705,40 +707,56 @@ public class ConsultationPanel extends JPanel implements Refreshable {
 
     private void loadWaitingQueue() {
 
-        waitingModel.setRowCount(0);
+    waitingModel.setRowCount(0);
 
-        if (currentDoctorId == null) {
-            return;
-        }
+    try {
 
-        try {
+        // Doctor sees their own queue.
+        // Admin sees all doctors' queues.
+        String doctorFilter =
+                loggedInUser.getRole() == Role.DOCTOR
+                        ? currentDoctorId
+                        : null;
 
-            List<QueueEntry> waiting = queueService.getWaitingEntriesForDoctor(
-                    currentDoctorId);
+        List<QueueEntry> entries =
+                queueService.getQueue(doctorFilter);
 
-            for (QueueEntry entry : waiting) {
+        for (QueueEntry entry : entries) {
 
-                waitingModel.addRow(new Object[] {
+            String doctorName = "Unknown";
 
-                        entry.getId(),
-
-                        entry.getPatient().getName(),
-
-                        entry.getPriority() != null
-                                ? entry.getPriority().name()
-                                : "NORMAL",
-
-                        entry.getJoinedAt() != null
-                                ? entry.getJoinedAt().toString()
-                                : ""
-                });
+            try {
+                doctorName = doctorService
+                        .findDoctorById(entry.getDoctorId())
+                        .getName();
+            } catch (Exception ignored) {
             }
 
-        } catch (Exception e) {
+            waitingModel.addRow(new Object[] {
 
-            showError(e.getMessage());
+                entry.getId(),
+
+                entry.getPatient().getName(),
+
+                doctorName,
+
+                entry.getPriority() != null
+                        ? entry.getPriority().name()
+                        : "NORMAL",
+
+                entry.getStatus().name(),
+
+                entry.getJoinedAt() != null
+                        ? entry.getJoinedAt().toString()
+                        : ""
+            });
         }
+
+    } catch (Exception e) {
+
+        showError(e.getMessage());
     }
+}
 
     // ================= LOAD PATIENT INFORMATION =================
 
