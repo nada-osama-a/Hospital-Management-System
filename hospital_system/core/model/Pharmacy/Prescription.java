@@ -140,6 +140,14 @@ public class Prescription implements Serializable, Identifiable<String> {
         return quantity;
     }
 
+    public int getDispensedQuantity() {
+        return dispensedQuantity;
+    }
+
+    public PrescriptionStatus getStatus() {
+        return status;
+    }
+
     public void setQuantity(int quantity) {
         this.quantity = quantity;
     }

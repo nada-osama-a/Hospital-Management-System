@@ -1,7 +1,6 @@
 package patterns.facade;
 
 import exception.HospitalException;
-import exception.ValidationException;
 import model.Appointment.Appointment;
 import model.Appointment.AppointmentStatus;
 import model.Clinical.Consultation;

@@ -30,6 +30,10 @@ public final class Theme {
     public static final Color SUCCESS = new Color(0x15803D);
     public static final Color WARNING = new Color(0xB45309);
     public static final Color DANGER = new Color(0xDC2626);
+    public static final Color SIDEBAR = new Color(0x111827);
+    public static final Color SIDEBAR_TEXT = new Color(0xE5E7EB);
+    public static final Color SIDEBAR_MUTED = new Color(0x9CA3AF);
+    public static final Color SIDEBAR_BUTTON = new Color(0x1F2937);
 
     public static final Font BASE = new Font("SansSerif", Font.PLAIN, 13);
     public static final Font BOLD = BASE.deriveFont(Font.BOLD);
@@ -275,5 +279,180 @@ public final class Theme {
     public static boolean confirm(Component parent, String message) {
         return JOptionPane.showConfirmDialog(parent, message, "Please confirm",
                 JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION;
+    }
+
+    public static int confirmDialog(Component parent, Object message, String title, int optionType) {
+        if (message instanceof Component) {
+            dress((Component) message);
+        }
+        return JOptionPane.showConfirmDialog(parent, message, title, optionType);
+    }
+
+    public static int confirmDialog(Component parent, Object message, String title,
+            int optionType, int messageType) {
+        if (message instanceof Component) {
+            dress((Component) message);
+        }
+        return JOptionPane.showConfirmDialog(parent, message, title, optionType, messageType);
+    }
+
+    public static void install() {
+        try {
+            UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
+        } catch (Exception ignored) {
+        }
+        UIManager.put("Panel.background", BG);
+        UIManager.put("OptionPane.background", CARD);
+        UIManager.put("OptionPane.messageForeground", TEXT);
+        UIManager.put("OptionPane.messageFont", BASE);
+        UIManager.put("Button.font", BOLD);
+        UIManager.put("Label.font", BASE);
+        UIManager.put("TextField.font", BASE);
+        UIManager.put("PasswordField.font", BASE);
+        UIManager.put("ComboBox.font", BASE);
+        UIManager.put("Table.font", BASE);
+        UIManager.put("TableHeader.font", BOLD);
+        UIManager.put("TitledBorder.font", BOLD);
+        UIManager.put("TabbedPane.font", BOLD);
+        UIManager.put("List.font", BASE);
+        UIManager.put("CheckBox.font", BASE);
+    }
+
+    public static JButton navButton(String text) {
+        JButton button = new JButton(text);
+        button.setFont(BASE);
+        button.setForeground(SIDEBAR_TEXT);
+        button.setBackground(SIDEBAR_BUTTON);
+        button.setOpaque(true);
+        button.setFocusPainted(false);
+        button.setBorderPainted(false);
+        button.setHorizontalAlignment(SwingConstants.LEFT);
+        button.setBorder(new EmptyBorder(10, 12, 10, 12));
+        button.setAlignmentX(Component.LEFT_ALIGNMENT);
+        button.setMaximumSize(new Dimension(Integer.MAX_VALUE, 42));
+        button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        button.getAccessibleContext().setAccessibleName(text);
+        return button;
+    }
+
+    public static void styleInput(JComponent component) {
+        component.setFont(BASE);
+        component.setForeground(TEXT);
+        if (component instanceof JTextField) {
+            JTextField field = (JTextField) component;
+            field.setBackground(Color.WHITE);
+            field.setCaretColor(TEXT);
+            field.setBorder(new CompoundBorder(new LineBorder(BORDER), new EmptyBorder(6, 8, 6, 8)));
+        }
+        if (component instanceof JTextArea) {
+            component.setBackground(Color.WHITE);
+        }
+    }
+
+    public static void dress(Component component) {
+        applyTheme(component);
+        if (component instanceof JScrollPane) {
+            Component view = ((JScrollPane) component).getViewport().getView();
+            if (view != null) {
+                dress(view);
+            }
+        }
+        if (component instanceof Container) {
+            for (Component child : ((Container) component).getComponents()) {
+                if (child != null) {
+                    dress(child);
+                }
+            }
+        }
+    }
+
+    private static void applyTheme(Component component) {
+        component.setFont(component.getFont() == null ? BASE : mapFont(component.getFont()));
+        if (component instanceof JPanel) {
+            JPanel panel = (JPanel) component;
+            if (panel.isOpaque() && isPlainBackground(panel.getBackground())) {
+                panel.setBackground(BG);
+            }
+        } else if (component instanceof JLabel) {
+            JLabel label = (JLabel) component;
+            label.setFont(mapFont(label.getFont() == null ? BASE : label.getFont()));
+            if (isPlainForeground(label.getForeground())) {
+                label.setForeground(TEXT);
+            }
+        } else if (component instanceof JButton) {
+            JButton button = (JButton) component;
+            if (!PRIMARY.equals(button.getBackground())) {
+                button.setFont(isPrimaryLabel(button.getText()) ? BOLD : BASE);
+                button.setForeground(isPrimaryLabel(button.getText()) ? Color.WHITE : TEXT);
+                button.setBackground(isPrimaryLabel(button.getText()) ? PRIMARY : Color.WHITE);
+                button.setOpaque(true);
+                button.setFocusPainted(false);
+                button.setBorderPainted(!isPrimaryLabel(button.getText()));
+                button.setBorder(isPrimaryLabel(button.getText())
+                        ? new EmptyBorder(8, 16, 8, 16)
+                        : new CompoundBorder(new LineBorder(BORDER), new EmptyBorder(7, 14, 7, 14)));
+                button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            }
+        } else if (component instanceof JTextField || component instanceof JTextArea) {
+            styleInput((JComponent) component);
+        } else if (component instanceof JComboBox || component instanceof JCheckBox
+                || component instanceof JSpinner || component instanceof JList) {
+            component.setFont(BASE);
+            component.setForeground(TEXT);
+        } else if (component instanceof JTable) {
+            styleTable((JTable) component);
+        } else if (component instanceof JScrollPane) {
+            JScrollPane scroll = (JScrollPane) component;
+            scroll.setBorder(new LineBorder(BORDER));
+            scroll.getViewport().setBackground(CARD);
+        } else if (component instanceof JTabbedPane) {
+            component.setFont(BOLD);
+            component.setBackground(BG);
+        }
+    }
+
+    private static boolean isPrimaryLabel(String text) {
+        if (text == null) {
+            return false;
+        }
+        String value = text.toLowerCase();
+        return value.contains("add") || value.contains("save") || value.contains("book")
+                || value.contains("login") || value.contains("dispense") || value.contains("pay")
+                || value.contains("start") || value.contains("complete") || value.contains("create")
+                || value.startsWith("+");
+    }
+
+    private static Font mapFont(Font font) {
+        if (font == null) {
+            return BASE;
+        }
+        if (font.isBold() && font.getSize() >= 20) {
+            return TITLE.deriveFont((float) Math.min(font.getSize(), 28));
+        }
+        if (font.isBold()) {
+            return BOLD.deriveFont((float) font.getSize());
+        }
+        return BASE.deriveFont((float) Math.max(12, Math.min(font.getSize(), 16)));
+    }
+
+    private static boolean isPlainBackground(Color color) {
+        if (color == null) {
+            return true;
+        }
+        return color.equals(UIManager.getColor("Panel.background"))
+                || color.equals(new Color(240, 245, 250))
+                || color.equals(new Color(240, 243, 248))
+                || color.equals(new Color(238, 238, 238));
+    }
+
+    private static boolean isPlainForeground(Color color) {
+        if (color == null) {
+            return true;
+        }
+        return color.equals(Color.BLACK)
+                || color.equals(Color.DARK_GRAY)
+                || color.equals(Color.GRAY)
+                || color.equals(Color.LIGHT_GRAY)
+                || color.equals(new Color(51, 51, 51));
     }
 }

@@ -1,7 +1,5 @@
 package service;
-
 import exception.*;
-import model.*;
 import model.Appointment.Appointment;
 import model.Common.WorkSchedule;
 import model.Patient.Patient;

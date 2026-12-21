@@ -43,8 +43,11 @@ public class Consultation implements Serializable, Identifiable<String> {
             throw new IllegalArgumentException("Consultation ID cannot be empty.");
         }
 
-        if (appointmentId == null || appointmentId.trim().isEmpty()) {
-            throw new IllegalArgumentException("Appointment ID is required.");
+        if (appointmentId != null) {
+            appointmentId = appointmentId.trim();
+            if (appointmentId.isEmpty()) {
+                throw new IllegalArgumentException("Appointment ID is required.");
+            }
         }
 
         if (patientId == null || patientId.trim().isEmpty()) {
@@ -68,7 +71,7 @@ public class Consultation implements Serializable, Identifiable<String> {
         }
 
         this.id = id.trim();
-        this.appointmentId = appointmentId.trim();
+        this.appointmentId = appointmentId;
         this.patientId = patientId.trim();
         this.doctorId = doctorId.trim();
         this.diagnosis = diagnosis.trim();

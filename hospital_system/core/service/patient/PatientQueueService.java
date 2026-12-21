@@ -364,14 +364,16 @@ public class PatientQueueService {
             throw new ValidationException("Queue entry is already completed.");
         }
 
+        PatientQueueStatus previousStatus = entry.getStatus();
+        java.time.LocalDateTime previousCompletedAt = entry.getCompletedAt();
         entry.setStatus(PatientQueueStatus.COMPLETED);
         entry.setCompletedAt(java.time.LocalDateTime.now());
 
         try {
             queueEntryRepository.update(entry);
         } catch (Exception e) {
-            entry.setStatus(PatientQueueStatus.IN_CONSULTATION);
-            entry.setCompletedAt(null);
+            entry.setStatus(previousStatus);
+            entry.setCompletedAt(previousCompletedAt);
             throw new HospitalException("Failed to complete entry: " + e.getMessage(), e);
         }
 
@@ -391,14 +393,16 @@ public class PatientQueueService {
             throw new ValidationException("Queue entry is already completed.");
         }
 
+        PatientQueueStatus previousStatus = entry.getStatus();
+        java.time.LocalDateTime previousCompletedAt = entry.getCompletedAt();
         entry.setStatus(PatientQueueStatus.CANCELLED);
         entry.setCompletedAt(java.time.LocalDateTime.now());
 
         try {
             queueEntryRepository.update(entry);
         } catch (Exception e) {
-            entry.setStatus(PatientQueueStatus.WAITING);
-            entry.setCompletedAt(null);
+            entry.setStatus(previousStatus);
+            entry.setCompletedAt(previousCompletedAt);
             throw new HospitalException("Failed to cancel entry: " + e.getMessage(), e);
         }
 
@@ -418,14 +422,16 @@ public class PatientQueueService {
             throw new ValidationException("Queue entry is already completed.");
         }
 
+        PatientQueueStatus previousStatus = entry.getStatus();
+        java.time.LocalDateTime previousCompletedAt = entry.getCompletedAt();
         entry.setStatus(PatientQueueStatus.NO_SHOW);
         entry.setCompletedAt(java.time.LocalDateTime.now());
 
         try {
             queueEntryRepository.update(entry);
         } catch (Exception e) {
-            entry.setStatus(PatientQueueStatus.WAITING);
-            entry.setCompletedAt(null);
+            entry.setStatus(previousStatus);
+            entry.setCompletedAt(previousCompletedAt);
             throw new HospitalException("Failed to mark no-show: " + e.getMessage(), e);
         }
 
@@ -503,6 +509,21 @@ public class PatientQueueService {
                 .filter(QueueEntry::isWaiting)
                 .sorted(orderingStrategy)
                 .collect(Collectors.toList());
+    }
+
+    public synchronized void linkAppointment(String entryId, String appointmentId)
+            throws HospitalException {
+
+        QueueEntry entry = findEntryById(entryId);
+        String previous = entry.getAppointmentId();
+        entry.setAppointmentId(appointmentId);
+        try {
+            queueEntryRepository.update(entry);
+        } catch (Exception e) {
+            entry.setAppointmentId(previous);
+            throw new HospitalException(
+                    "Failed to link appointment: " + e.getMessage(), e);
+        }
     }
 
     public QueueEntry findEntryById(String entryId) throws HospitalException {

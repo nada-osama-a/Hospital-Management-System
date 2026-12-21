@@ -4,7 +4,6 @@ import exception.HospitalException;
 import exception.UnauthorizedAccessException;
 import exception.ValidationException;
 
-import model.*;
 import model.Appointment.Appointment;
 import model.Appointment.AppointmentStatus;
 import model.Billing.InvoiceItem;
@@ -16,9 +15,9 @@ import model.Patient.QueueEntry;
 import model.Patient.VitalSigns;
 import model.Pharmacy.Prescription;
 import model.Staff.Doctor;
+import model.Pharmacy.Medication;
 import model.User.Role;
 import model.User.User;
-import repository.*;
 import repository.appointment.AppointmentRepository;
 import repository.clinical.ConsultationRepository;
 import repository.patient.PatientRepository;
@@ -44,6 +43,7 @@ public class ConsultationService {
     private final PatientRepository patientRepository;
     private final DoctorService doctorService;
     private final BillingService billingService;
+    private final PharmacyService pharmacyService;
     private final AuthService authService;
 
     public ConsultationService(
@@ -54,7 +54,16 @@ public class ConsultationService {
             PatientRepository patientRepository,
             DoctorService doctorService,
             BillingService billingService,
+            PharmacyService pharmacyService,
             AuthService authService) {
+
+        if (queueService == null || appointmentRepository == null
+                || consultationRepository == null || prescriptionRepository == null
+                || patientRepository == null || doctorService == null
+                || billingService == null || pharmacyService == null
+                || authService == null) {
+            throw new IllegalArgumentException("Consultation dependencies cannot be null.");
+        }
 
         this.queueService = queueService;
         this.appointmentRepository = appointmentRepository;
@@ -63,6 +72,7 @@ public class ConsultationService {
         this.patientRepository = patientRepository;
         this.doctorService = doctorService;
         this.billingService = billingService;
+        this.pharmacyService = pharmacyService;
         this.authService = authService;
     }
 
@@ -145,7 +155,25 @@ public class ConsultationService {
         QueueEntry entry = queueService.addToQueue(
                 actor, appointment.getPatientId(), appointment.getDoctorId());
 
-        entry.setAppointmentId(appointment.getId());
+        try {
+            queueService.linkAppointment(entry.getId(), appointment.getId());
+            appointment.checkIn();
+            appointmentRepository.update(appointment);
+        } catch (Exception e) {
+            try {
+                queueService.cancelEntry(actor, entry.getId());
+            } catch (Exception ignored) {
+            }
+            appointment.setStatus(AppointmentStatus.SCHEDULED);
+            try {
+                appointmentRepository.update(appointment);
+            } catch (Exception ignored) {
+            }
+            if (e instanceof HospitalException) {
+                throw (HospitalException) e;
+            }
+            throw new HospitalException("Failed to check in appointment: " + e.getMessage(), e);
+        }
 
         return entry;
     }
@@ -187,11 +215,14 @@ public class ConsultationService {
                     "You are not the assigned doctor for this patient.");
         }
 
-        String appointmentId = entry.getAppointmentId();
-        if (appointmentId == null) {
-            throw new ValidationException(
-                    "No appointment linked to this queue entry.");
+        if (entry.getPatient() == null || entry.getPatient().getId() == null) {
+            throw new ValidationException("Queue entry has no patient.");
         }
+        if (entry.getDoctorId() == null || entry.getDoctorId().trim().isEmpty()) {
+            throw new ValidationException("Queue entry has no doctor.");
+        }
+
+        String appointmentId = entry.getAppointmentId();
 
         Consultation consultation = new Consultation(
                 UUID.randomUUID().toString(),
@@ -208,6 +239,20 @@ public class ConsultationService {
         } catch (Exception e) {
             throw new HospitalException(
                     "Failed to save consultation: " + e.getMessage(), e);
+        }
+
+        if (appointmentId != null) {
+            Appointment appointment = findAppointmentById(appointmentId);
+            if (appointment.getStatus() == AppointmentStatus.CHECKED_IN) {
+                appointment.start();
+                try {
+                    appointmentRepository.update(appointment);
+                } catch (Exception e) {
+                    appointment.setStatus(AppointmentStatus.CHECKED_IN);
+                    throw new HospitalException(
+                            "Failed to start appointment: " + e.getMessage(), e);
+                }
+            }
         }
 
         return consultation;
@@ -238,6 +283,10 @@ public Prescription issuePrescription(User actor, String consultationId,
 
         throw new UnauthorizedAccessException(
                 "You are not the doctor of this consultation.");
+    }
+
+    if (pharmacyService.findMedicationById(medicationId) == null) {
+        throw new ValidationException("Medication not found in the pharmacy.");
     }
 
     Prescription prescription = new Prescription(
@@ -383,13 +432,37 @@ public Prescription issuePrescription(User actor, String consultationId,
         String appointmentId = entry.getAppointmentId();
         if (appointmentId != null) {
             Appointment appointment = findAppointmentById(appointmentId);
-            appointment.setStatus(AppointmentStatus.COMPLETED);
+            AppointmentStatus previous = appointment.getStatus();
             try {
+                finishAppointment(appointment);
                 appointmentRepository.update(appointment);
             } catch (Exception e) {
+                appointment.setStatus(previous);
+                if (e instanceof HospitalException) {
+                    throw (HospitalException) e;
+                }
                 throw new HospitalException(
                         "Failed to update appointment: " + e.getMessage(), e);
             }
+        }
+    }
+
+    private void finishAppointment(Appointment appointment) throws HospitalException {
+        AppointmentStatus status = appointment.getStatus();
+        if (status == AppointmentStatus.COMPLETED) {
+            return;
+        }
+        if (status == AppointmentStatus.CANCELLED || status == AppointmentStatus.NO_SHOW) {
+            throw new ValidationException("Appointment can no longer be completed.");
+        }
+        if (status == AppointmentStatus.SCHEDULED) {
+            appointment.checkIn();
+        }
+        if (appointment.getStatus() == AppointmentStatus.CHECKED_IN) {
+            appointment.start();
+        }
+        if (appointment.getStatus() == AppointmentStatus.IN_PROGRESS) {
+            appointment.complete();
         }
     }
 
@@ -415,12 +488,17 @@ public Prescription issuePrescription(User actor, String consultationId,
                         consultation.getConsultationFee()));
 
         for (Prescription prescription : consultation.getPrescriptions()) {
+            Medication medication = pharmacyService.findMedicationById(prescription.getMedicationId());
+            if (medication == null) {
+                throw new ValidationException(
+                        "Cannot price medication " + prescription.getMedicationName() + ".");
+            }
             billingService.addItemToInvoice(
                     invoiceId,
                     new InvoiceItem(
                             "Medication: " + prescription.getMedicationName(),
                             prescription.getQuantity(),
-                            BigDecimal.ZERO));
+                            medication.getPrice()));
         }
 
         return invoiceId;

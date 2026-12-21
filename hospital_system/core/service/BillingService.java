@@ -134,7 +134,12 @@ public class BillingService {
         Payment payment = new Payment(nextPaymentId, invoiceId, amount, method);
 
         invoice.recordPayment(amount);
-        paymentRepository.save(payment);
+        try {
+            paymentRepository.save(payment);
+        } catch (FileStorageException e) {
+            invoice.undoPayment(amount);
+            throw e;
+        }
 
         try {
             invoiceRepository.update(invoice);
@@ -142,7 +147,8 @@ public class BillingService {
             try {
                 paymentRepository.delete(payment.getPaymentId());
             } catch (FileStorageException ignored) {
-                /* log it */ }
+            }
+            invoice.undoPayment(amount);
             throw e;
         }
 

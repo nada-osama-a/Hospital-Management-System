@@ -126,6 +126,17 @@ public class Invoice implements Serializable {
         updateStatus();
     }
 
+    public void undoPayment(BigDecimal amount) {
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Payment must be positive.");
+        }
+        paidAmount = paidAmount.subtract(amount);
+        if (paidAmount.compareTo(BigDecimal.ZERO) < 0) {
+            paidAmount = BigDecimal.ZERO;
+        }
+        updateStatus();
+    }
+
     private void updateStatus() {
 
         if (paidAmount.compareTo(BigDecimal.ZERO) == 0) {

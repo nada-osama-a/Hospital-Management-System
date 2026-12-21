@@ -1,13 +1,11 @@
 package service.patient;
 import exception.HospitalException;
 import exception.ValidationException;
-import model.*;
 import model.Appointment.Appointment;
 import model.Patient.Patient;
 import model.User.Role;
 import model.User.User;
 import patterns.decorator.*;
-import repository.*;
 import repository.appointment.AppointmentRepository;
 import repository.patient.PatientRepository;
 import service.AuthService;

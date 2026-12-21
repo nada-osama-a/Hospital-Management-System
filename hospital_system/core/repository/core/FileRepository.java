@@ -100,10 +100,11 @@ public class FileRepository<T, ID> implements Repository<T, ID> {
 
         try {
 
-            Files.createDirectories(parent);
+            Path directory = parent == null ? Paths.get(".") : parent;
+            Files.createDirectories(directory);
 
             temp = Files.createTempFile(
-                    parent,
+                    directory,
                     file.getFileName().toString(),
                     ".tmp"
             );
