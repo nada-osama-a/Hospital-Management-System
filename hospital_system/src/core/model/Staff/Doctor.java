@@ -59,4 +59,9 @@ public class Doctor extends User {
     public void setConsultationFee(BigDecimal consultationFee) {
         this.consultationFee = consultationFee;
     }
+    
+    @Override
+    public String toString() {
+        return getName() + " (ID: " + getId() + ")";
+    }
 }
