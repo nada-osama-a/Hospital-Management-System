@@ -1,0 +1,604 @@
+package gui;
+
+import model.Common.Department;
+import model.Common.WorkSchedule;
+import model.Staff.Doctor;
+import model.user.User;
+import service.DoctorService;
+import service.system.DepartmentService;
+import factory.UserFactory;
+
+import exception.HospitalException;
+
+import javax.swing.*;
+import javax.swing.table.DefaultTableModel;
+
+import java.awt.*;
+import java.time.DayOfWeek;
+import java.time.LocalTime;
+import java.util.EnumSet;
+import java.util.Set;
+import java.util.List;
+
+import java.math.BigDecimal;
+
+public class DoctorManagementPanel extends JPanel {
+
+    private User loggedInUser;
+
+    private DoctorService doctorService;
+    private DepartmentService departmentService;
+    private UserFactory userFactory;
+
+    private JTable doctorTable;
+    private DefaultTableModel tableModel;
+
+    public DoctorManagementPanel(
+            User loggedInUser,
+            DoctorService doctorService,
+            DepartmentService departmentService,
+            UserFactory userFactory) {
+
+        this.loggedInUser = loggedInUser;
+        this.doctorService = doctorService;
+        this.departmentService = departmentService;
+        this.userFactory = userFactory;
+
+        setLayout(new BorderLayout(10, 10));
+        setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
+
+        initializeComponents();
+        loadDoctors();
+    }
+
+    // Initialize GUI components
+    private void initializeComponents() {
+
+        JLabel title = new JLabel("Doctor Management");
+        title.setFont(new Font("Arial", Font.BOLD, 22));
+
+        add(title, BorderLayout.NORTH);
+
+        String[] columns = {
+                "ID",
+                "Name",
+                "Username",
+                "Specialty",
+                "Department",
+                "Consultation Fee",
+                "Status"
+        };
+
+        tableModel = new DefaultTableModel(columns, 0) {
+
+            @Override
+            public boolean isCellEditable(int row, int column) {
+                return false;
+            }
+        };
+
+        doctorTable = new JTable(tableModel);
+        doctorTable.setRowHeight(25);
+
+        JScrollPane scrollPane = new JScrollPane(doctorTable);
+
+        add(scrollPane, BorderLayout.CENTER);
+
+        JPanel buttonPanel = new JPanel(
+                new FlowLayout(FlowLayout.CENTER, 10, 10)
+        );
+
+        JButton addButton = new JButton("Add Doctor");
+        JButton editButton = new JButton("Edit Doctor");
+        JButton deactivateButton = new JButton("Deactivate Doctor");
+        JButton refreshButton = new JButton("Refresh");
+
+        buttonPanel.add(addButton);
+        buttonPanel.add(editButton);
+        buttonPanel.add(deactivateButton);
+        buttonPanel.add(refreshButton);
+
+        add(buttonPanel, BorderLayout.SOUTH);
+
+        addButton.addActionListener(e -> addDoctorDialog());
+        editButton.addActionListener(e -> editDoctorDialog());
+        deactivateButton.addActionListener(e -> deactivateDoctor());
+        refreshButton.addActionListener(e -> loadDoctors());
+    }
+
+    // Load doctors into table
+    private void loadDoctors() {
+
+        tableModel.setRowCount(0);
+
+        try {
+
+            List<Doctor> doctors = doctorService.getAllDoctors();
+
+            for (Doctor doctor : doctors) {
+
+                Department department = departmentService
+                        .findById(doctor.getDepartmentId());
+
+                String departmentName = department != null
+                        ? department.getName()
+                        : "Unknown";
+
+                tableModel.addRow(new Object[]{
+                        doctor.getId(),
+                        doctor.getName(),
+                        doctor.getUsername(),
+                        doctor.getSpecialty(),
+                        departmentName,
+                        doctor.getConsultationFee(),
+                        doctor.isActive() ? "Active" : "Inactive"
+                });
+            }
+
+        } catch (Exception e) {
+
+            showError(e.getMessage());
+        }
+    }
+
+    // Add doctor dialog
+    private void addDoctorDialog() {
+
+        JTextField idField = new JTextField();
+        JTextField nameField = new JTextField();
+        JTextField usernameField = new JTextField();
+        JPasswordField passwordField = new JPasswordField();
+        JTextField specialtyField = new JTextField();
+        JTextField feeField = new JTextField();
+
+        JComboBox<Department> departmentCombo =
+                new JComboBox<>();
+
+        loadDepartmentsIntoCombo(departmentCombo);
+
+        JCheckBox[] dayChecks = new JCheckBox[7];
+
+        JPanel daysPanel = createDaysPanel(null, dayChecks);
+
+        JTextField startTimeField = new JTextField("09:00");
+        JTextField endTimeField = new JTextField("17:00");
+
+        JPanel timePanel = new JPanel(new GridLayout(2, 2, 5, 5));
+
+        timePanel.add(new JLabel("Start Time (HH:mm):"));
+        timePanel.add(startTimeField);
+
+        timePanel.add(new JLabel("End Time (HH:mm):"));
+        timePanel.add(endTimeField);
+
+        JPanel panel = new JPanel(new GridLayout(0, 2, 8, 8));
+
+        panel.add(new JLabel("Doctor ID:"));
+        panel.add(idField);
+
+        panel.add(new JLabel("Name:"));
+        panel.add(nameField);
+
+        panel.add(new JLabel("Username:"));
+        panel.add(usernameField);
+
+        panel.add(new JLabel("Password:"));
+        panel.add(passwordField);
+
+        panel.add(new JLabel("Specialty:"));
+        panel.add(specialtyField);
+
+        panel.add(new JLabel("Department:"));
+        panel.add(departmentCombo);
+
+        panel.add(new JLabel("Consultation Fee:"));
+        panel.add(feeField);
+
+        panel.add(new JLabel("Working Days:"));
+        panel.add(daysPanel);
+
+        panel.add(new JLabel("Working Hours:"));
+        panel.add(timePanel);
+
+        int result = JOptionPane.showConfirmDialog(
+                this,
+                panel,
+                "Add Doctor",
+                JOptionPane.OK_CANCEL_OPTION,
+                JOptionPane.PLAIN_MESSAGE
+        );
+
+        if (result != JOptionPane.OK_OPTION) {
+            return;
+        }
+
+        try {
+
+            Set<DayOfWeek> selectedDays =
+                    getSelectedDays(dayChecks);
+
+            if (selectedDays.isEmpty()) {
+                throw new IllegalArgumentException(
+                        "Select at least one working day.");
+            }
+
+            LocalTime startTime =
+                    LocalTime.parse(startTimeField.getText().trim());
+
+            LocalTime endTime =
+                    LocalTime.parse(endTimeField.getText().trim());
+
+            WorkSchedule schedule = new WorkSchedule(
+                    selectedDays,
+                    startTime,
+                    endTime
+            );
+
+            Department selectedDepartment =
+                    (Department) departmentCombo.getSelectedItem();
+
+            if (selectedDepartment == null) {
+                throw new IllegalArgumentException(
+                        "Please select a department.");
+            }
+
+            BigDecimal fee = new BigDecimal(
+                    feeField.getText().trim()
+            );
+
+            Doctor doctor = userFactory.createDoctor(
+                    idField.getText().trim(),
+                    nameField.getText().trim(),
+                    usernameField.getText().trim(),
+                    new String(passwordField.getPassword()),
+                    specialtyField.getText().trim(),
+                    selectedDepartment.getId(),
+                    schedule,
+                    fee
+            );
+
+            doctorService.addDoctor(loggedInUser, doctor);
+
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Doctor added successfully!"
+            );
+
+            loadDoctors();
+
+        } catch (Exception e) {
+
+            showError(e.getMessage());
+        }
+    }
+
+    // Edit doctor dialog
+    private void editDoctorDialog() {
+
+        Doctor doctor = getSelectedDoctor();
+
+        if (doctor == null) {
+            return;
+        }
+
+        JTextField nameField =
+                new JTextField(doctor.getName());
+
+        JTextField specialtyField =
+                new JTextField(doctor.getSpecialty());
+
+        JTextField feeField =
+                new JTextField(
+                        String.valueOf(doctor.getConsultationFee())
+                );
+
+        JComboBox<Department> departmentCombo =
+                new JComboBox<>();
+
+        loadDepartmentsIntoCombo(departmentCombo);
+
+        for (int i = 0; i < departmentCombo.getItemCount(); i++) {
+
+            Department department = departmentCombo.getItemAt(i);
+
+            if (department.getId().equals(doctor.getDepartmentId())) {
+                departmentCombo.setSelectedIndex(i);
+                break;
+            }
+        }
+
+        Set<DayOfWeek> currentDays =
+                doctor.getWorkSchedule().getWorkingDays();
+
+        JCheckBox[] dayChecks = new JCheckBox[7];
+
+        JPanel daysPanel =
+                createDaysPanel(currentDays, dayChecks);
+
+        JTextField startTimeField =
+                new JTextField(
+                        doctor.getWorkSchedule().getStartTime().toString()
+                );
+
+        JTextField endTimeField =
+                new JTextField(
+                        doctor.getWorkSchedule().getEndTime().toString()
+                );
+
+        JPanel timePanel = new JPanel(new GridLayout(2, 2, 5, 5));
+
+        timePanel.add(new JLabel("Start Time:"));
+        timePanel.add(startTimeField);
+
+        timePanel.add(new JLabel("End Time:"));
+        timePanel.add(endTimeField);
+
+        JPanel panel = new JPanel(new GridLayout(0, 2, 8, 8));
+
+        panel.add(new JLabel("Name:"));
+        panel.add(nameField);
+
+        panel.add(new JLabel("Specialty:"));
+        panel.add(specialtyField);
+
+        panel.add(new JLabel("Department:"));
+        panel.add(departmentCombo);
+
+        panel.add(new JLabel("Consultation Fee:"));
+        panel.add(feeField);
+
+        panel.add(new JLabel("Working Days:"));
+        panel.add(daysPanel);
+
+        panel.add(new JLabel("Working Hours:"));
+        panel.add(timePanel);
+
+        int result = JOptionPane.showConfirmDialog(
+                this,
+                panel,
+                "Edit Doctor",
+                JOptionPane.OK_CANCEL_OPTION,
+                JOptionPane.PLAIN_MESSAGE
+        );
+
+        if (result != JOptionPane.OK_OPTION) {
+            return;
+        }
+
+        try {
+
+            Set<DayOfWeek> selectedDays =
+                    getSelectedDays(dayChecks);
+
+            if (selectedDays.isEmpty()) {
+                throw new IllegalArgumentException(
+                        "Select at least one working day.");
+            }
+
+            LocalTime startTime =
+                    LocalTime.parse(startTimeField.getText().trim());
+
+            LocalTime endTime =
+                    LocalTime.parse(endTimeField.getText().trim());
+
+            WorkSchedule schedule = new WorkSchedule(
+                    selectedDays,
+                    startTime,
+                    endTime
+            );
+
+            Department selectedDepartment =
+                    (Department) departmentCombo.getSelectedItem();
+
+            if (selectedDepartment == null) {
+                throw new IllegalArgumentException(
+                        "Please select a department.");
+            }
+
+            doctor.setName(nameField.getText().trim());
+
+            doctor.setSpecialty(
+                    specialtyField.getText().trim()
+            );
+
+            doctor.setDepartmentId(
+                    selectedDepartment.getId()
+            );
+
+            doctor.setConsultationFee(
+                    new BigDecimal(feeField.getText().trim())
+            );
+
+            doctor.setWorkSchedule(schedule);
+
+            doctorService.updateDoctor(loggedInUser, doctor);
+
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Doctor updated successfully!"
+            );
+
+            loadDoctors();
+
+        } catch (Exception e) {
+
+            showError(e.getMessage());
+        }
+    }
+
+    // Deactivate selected doctor
+    private void deactivateDoctor() {
+
+        Doctor doctor = getSelectedDoctor();
+
+        if (doctor == null) {
+            return;
+        }
+
+        int result = JOptionPane.showConfirmDialog(
+                this,
+                "Are you sure you want to deactivate this doctor?",
+                "Confirm Deactivation",
+                JOptionPane.YES_NO_OPTION
+        );
+
+        if (result != JOptionPane.YES_OPTION) {
+            return;
+        }
+
+        try {
+
+            doctorService.deactivateDoctor(
+                    loggedInUser,
+                    doctor.getId()
+            );
+
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Doctor deactivated successfully!"
+            );
+
+            loadDoctors();
+
+        } catch (Exception e) {
+
+            showError(e.getMessage());
+        }
+    }
+
+    // Get selected doctor from table
+    private Doctor getSelectedDoctor() {
+
+        int selectedRow = doctorTable.getSelectedRow();
+
+        if (selectedRow == -1) {
+
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Please select a doctor first."
+            );
+
+            return null;
+        }
+
+        String doctorId = tableModel
+                .getValueAt(selectedRow, 0)
+                .toString();
+
+        try {
+
+            return doctorService.findDoctorById(doctorId);
+
+        } catch (Exception e) {
+
+            showError(e.getMessage());
+
+            return null;
+        }
+    }
+
+    // Create working days checkboxes
+    private JPanel createDaysPanel(
+            Set<DayOfWeek> selectedDays,
+            JCheckBox[] dayChecks) {
+
+        JPanel panel = new JPanel(new GridLayout(4, 2));
+
+        DayOfWeek[] days = DayOfWeek.values();
+
+        for (int i = 0; i < days.length; i++) {
+
+            dayChecks[i] = new JCheckBox(days[i].toString());
+
+            if (selectedDays != null) {
+
+                dayChecks[i].setSelected(
+                        selectedDays.contains(days[i])
+                );
+            }
+
+            panel.add(dayChecks[i]);
+        }
+
+        return panel;
+    }
+
+    // Get selected working days
+    private Set<DayOfWeek> getSelectedDays(
+            JCheckBox[] dayChecks) {
+
+        Set<DayOfWeek> selectedDays =
+                EnumSet.noneOf(DayOfWeek.class);
+
+        DayOfWeek[] days = DayOfWeek.values();
+
+        for (int i = 0; i < days.length; i++) {
+
+            if (dayChecks[i].isSelected()) {
+                selectedDays.add(days[i]);
+            }
+        }
+
+        return selectedDays;
+    }
+
+    // Load active departments into combo box
+    private void loadDepartmentsIntoCombo(
+            JComboBox<Department> departmentCombo) {
+
+        try {
+
+            List<Department> departments =
+                    departmentService.getActiveDepartments();
+
+            for (Department department : departments) {
+                departmentCombo.addItem(department);
+            }
+
+            departmentCombo.setRenderer(
+                    new DefaultListCellRenderer() {
+
+                @Override
+                public Component getListCellRendererComponent(
+                        JList<?> list,
+                        Object value,
+                        int index,
+                        boolean isSelected,
+                        boolean cellHasFocus) {
+
+                    super.getListCellRendererComponent(
+                            list,
+                            value,
+                            index,
+                            isSelected,
+                            cellHasFocus
+                    );
+
+                    if (value instanceof Department) {
+
+                        setText(
+                                ((Department) value).getName()
+                        );
+                    }
+
+                    return this;
+                }
+            });
+
+        } catch (Exception e) {
+
+            showError(e.getMessage());
+        }
+    }
+
+    // Show error message
+    private void showError(String message) {
+
+        JOptionPane.showMessageDialog(
+                this,
+                message,
+                "Error",
+                JOptionPane.ERROR_MESSAGE
+        );
+    }
+}
