@@ -10,7 +10,7 @@ import model.Patient.PatientQueueStatus;
 import model.Patient.QueueEntry;
 import model.Patient.VitalSigns;
 import model.Pharmacy.Prescription;
-import model.user.User;
+import model.User.User;
 import service.ConsultationService;
 import service.patient.PatientQueueService;
 

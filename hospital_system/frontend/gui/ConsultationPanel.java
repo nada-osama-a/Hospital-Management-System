@@ -9,8 +9,8 @@ import model.Patient.VitalSigns;
 import model.Pharmacy.Medication;
 import model.Pharmacy.Prescription;
 import model.Staff.Doctor;
-import model.user.Role;
-import model.user.User;
+import model.User.Role;
+import model.User.User;
 import patterns.facade.ConsultationFacade;
 
 import service.ConsultationService;

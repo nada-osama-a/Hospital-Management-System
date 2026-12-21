@@ -1,10 +1,10 @@
 package gui;
 
-import model.user.Role;
-import model.user.User;
 import service.UserService;
 
 import exception.HospitalException;
+import model.User.Role;
+import model.User.User;
 
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;

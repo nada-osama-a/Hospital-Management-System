@@ -1,17 +1,15 @@
 package service.patient;
 
 import exception.HospitalException;
-import exception.UnauthorizedAccessException;
 import exception.ValidationException;
 
-import model.*;
 import model.Common.Gender;
 import model.Common.PriorityLevel;
 import model.Patient.Patient;
 import model.Patient.PatientQueueStatus;
 import model.Patient.QueueEntry;
-import model.user.Role;
-import model.user.User;
+import model.User.Role;
+import model.User.User;
 import repository.patient.PatientRepository;
 import repository.patient.QueueEntryRepository;
 import service.AuthService;

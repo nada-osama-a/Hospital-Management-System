@@ -3,8 +3,8 @@ package model.Staff;
 import java.math.BigDecimal;
 
 import model.Common.WorkSchedule;
-import model.user.Role;
-import model.user.User;
+import model.User.Role;
+import model.User.User;
 
 public class Doctor extends User {
 

@@ -2,7 +2,7 @@ package gui;
 
 import model.Common.Gender;
 import model.Patient.Patient;
-import model.user.User;
+import model.User.User;
 import service.patient.PatientService;
 
 import javax.swing.*;

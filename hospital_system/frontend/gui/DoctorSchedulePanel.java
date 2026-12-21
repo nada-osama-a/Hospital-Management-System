@@ -2,8 +2,8 @@ package gui;
 
 import model.Appointment.Appointment;
 import model.Staff.Doctor;
-import model.user.Role;
-import model.user.User;
+import model.User.Role;
+import model.User.User;
 import service.AppointmentService;
 import service.DoctorService;
 import service.patient.PatientService;

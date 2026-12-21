@@ -1,1 +1,1 @@
-﻿# Smart Hospital Management System
+﻿

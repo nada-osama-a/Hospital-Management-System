@@ -1,3 +1,4 @@
+package model.User;
 
 public enum Role {
     ADMIN,

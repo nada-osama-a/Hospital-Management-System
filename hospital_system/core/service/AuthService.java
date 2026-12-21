@@ -2,8 +2,8 @@ package service;
 
 import exception.AuthenticationException;
 import exception.UnauthorizedAccessException;
-import model.user.Role;
-import model.user.User;
+import model.User.Role;
+import model.User.User;
 import repository.user.UserRepository;
 import util.PasswordUtil;
 

@@ -3,8 +3,8 @@ package gui;
 import model.Appointment.Appointment;
 import model.Appointment.AppointmentStatus;
 import model.Staff.Doctor;
-import model.user.Role;
-import model.user.User;
+import model.User.Role;
+import model.User.User;
 import service.ConsultationService;
 import service.DoctorService;
 

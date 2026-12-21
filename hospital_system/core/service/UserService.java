@@ -2,10 +2,10 @@ package service;
 
 import exception.HospitalException;
 import exception.ValidationException;
-import model.user.Role;
-import model.user.User;
 import repository.user.UserRepository;
 import factory.UserFactory;
+import model.User.Role;
+import model.User.User;
 import util.Validator;
 
 import java.util.List;

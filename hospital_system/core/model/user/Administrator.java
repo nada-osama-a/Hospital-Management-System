@@ -1,4 +1,4 @@
-package model.user;
+package model.User;
 
 public class Administrator extends User {
 

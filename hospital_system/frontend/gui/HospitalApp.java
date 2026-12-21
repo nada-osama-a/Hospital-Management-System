@@ -8,7 +8,7 @@ import model.Common.WorkSchedule;
 import model.Patient.Patient;
 import model.Pharmacy.Medication;
 import model.Staff.Doctor;
-import model.user.Administrator;
+import model.User.Administrator;
 import service.*;
 import service.patient.PatientQueueService;
 import service.system.DepartmentService;

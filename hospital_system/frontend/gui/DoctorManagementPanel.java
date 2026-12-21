@@ -3,7 +3,7 @@ package gui;
 import model.Common.Department;
 import model.Common.WorkSchedule;
 import model.Staff.Doctor;
-import model.user.User;
+import model.User.User;
 import service.DoctorService;
 import service.system.DepartmentService;
 import factory.UserFactory;

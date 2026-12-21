@@ -1,7 +1,5 @@
 package gui;
 
-import model.user.Role;
-import model.user.User;
 import service.UserService;
 import service.patient.PatientQueueService;
 import service.system.DepartmentService;
@@ -10,6 +8,8 @@ import service.ConsultationService;
 import service.PharmacyService;
 
 import factory.UserFactory;
+import model.User.Role;
+import model.User.User;
 
 import javax.swing.*;
 import java.awt.*;

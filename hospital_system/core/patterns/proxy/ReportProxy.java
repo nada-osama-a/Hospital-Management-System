@@ -5,7 +5,7 @@ import java.util.List;
 
 import model.Billing.Payment;
 import model.Pharmacy.Medication;
-import model.user.Role;
+import model.User.Role;
 import exception.FileStorageException;
 
 public class ReportProxy implements ReportAccess {

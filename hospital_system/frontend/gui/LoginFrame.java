@@ -4,7 +4,7 @@ import service.AuthService;
 
 import javax.swing.*;
 
-import model.user.User;
+import model.User.User;
 
 import java.awt.*;
 import java.util.function.Consumer;

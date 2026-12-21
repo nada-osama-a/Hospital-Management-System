@@ -1,7 +1,7 @@
 package model.Staff;
 
-import model.user.Role;
-import model.user.User;
+import model.User.Role;
+import model.User.User;
 
 public class Receptionist extends User {
 

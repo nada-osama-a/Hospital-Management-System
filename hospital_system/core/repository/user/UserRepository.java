@@ -1,7 +1,7 @@
 package repository.user;
 
 import exception.FileStorageException;
-import model.user.User;
+import model.User.User;
 import repository.core.FileRepository;
 
 public class UserRepository extends FileRepository<User, String> {

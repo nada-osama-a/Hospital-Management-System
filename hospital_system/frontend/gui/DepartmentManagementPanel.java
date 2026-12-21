@@ -1,7 +1,7 @@
 package gui;
 
 import model.Common.Department;
-import model.user.User;
+import model.User.User;
 import service.system.DepartmentService;
 
 import javax.swing.*;
