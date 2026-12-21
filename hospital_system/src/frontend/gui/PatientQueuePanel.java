@@ -3,7 +3,7 @@ package gui;
 import model.Common.Gender;
 import model.Common.PriorityLevel;
 import model.Patient.Patient;
-import model.Patient.PatientQueueStatus;
+
 import model.Patient.QueueEntry;
 import model.Staff.Doctor;
 import model.User.Role;
@@ -12,15 +12,12 @@ import service.DoctorService;
 import service.patient.PatientQueueService;
 import patterns.observer.QueueObserver;
 
-import exception.HospitalException;
-import exception.ValidationException;
-
 import javax.swing.*;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 
 import java.awt.*;
-import java.awt.event.*;
+
 import java.util.List;
 
 public class PatientQueuePanel extends JPanel implements Refreshable, QueueObserver {
@@ -28,7 +25,6 @@ public class PatientQueuePanel extends JPanel implements Refreshable, QueueObser
     private User loggedInUser;
     private PatientQueueService queueService;
     private DoctorService doctorService;
-    private JComboBox<Gender> genderComboBox = new JComboBox<>(Gender.values());
     private JTable queueTable;
     private DefaultTableModel tableModel;
     private JLabel waitingLabel;
@@ -40,9 +36,9 @@ public class PatientQueuePanel extends JPanel implements Refreshable, QueueObser
     private final service.ConsultationService consultationService;
 
     public PatientQueuePanel(User loggedInUser,
-                             PatientQueueService queueService,
-                             DoctorService doctorService,
-                             service.ConsultationService consultationService) {
+            PatientQueueService queueService,
+            DoctorService doctorService,
+            service.ConsultationService consultationService) {
         this.consultationService = consultationService;
 
         this.loggedInUser = loggedInUser;
@@ -159,7 +155,7 @@ public class PatientQueuePanel extends JPanel implements Refreshable, QueueObser
 
             boolean hasEntries = false;
             for (QueueEntry entry : entries) {
-                tableModel.addRow(new Object[]{
+                tableModel.addRow(new Object[] {
                         entry.getId(),
                         entry.getTokenNumber() != null ? entry.getTokenNumber() : "",
                         entry.getPatient().getId(),
@@ -198,12 +194,23 @@ public class PatientQueuePanel extends JPanel implements Refreshable, QueueObser
         }
     }
 
-   private void addToQueueDialog() {
+    private void addToQueueDialog() {
 
-        JTextField idField = new JTextField();
-        JTextField nameField = new JTextField();
-        JTextField phoneField = new JTextField();
-        JComboBox<Gender> genderComboBox = new JComboBox<>(Gender.values());
+        JTextField idField = new JTextField(18);
+        JTextField nameField = new JTextField(18);
+        JTextField phoneField = new JTextField(18);
+        JComboBox<Gender> genderCombo = new JComboBox<>(Gender.values());
+
+        JButton loadButton = new JButton("Load Existing Patient");
+        JPanel idPanel = new JPanel(new BorderLayout(8, 0));
+        idPanel.add(idField, BorderLayout.CENTER);
+        idPanel.add(loadButton, BorderLayout.EAST);
+
+        JPanel patientPanel = createQueueFormSection("Patient Information");
+        addQueueFormRow(patientPanel, 0, "Patient ID:", idPanel);
+        addQueueFormRow(patientPanel, 1, "Full Name:", nameField);
+        addQueueFormRow(patientPanel, 2, "Phone:", phoneField);
+        addQueueFormRow(patientPanel, 3, "Gender:", genderCombo);
 
         JComboBox<Doctor> doctorCombo = new JComboBox<>();
         loadDoctors(doctorCombo);
@@ -213,85 +220,186 @@ public class PatientQueuePanel extends JPanel implements Refreshable, QueueObser
         priorityCombo.addItem(PriorityLevel.HIGH);
         priorityCombo.addItem(PriorityLevel.URGENT);
 
-        JButton loadButton = new JButton("Load Existing Patient");
+        JPanel queuePanel = createQueueFormSection("Queue Details");
+        addQueueFormRow(queuePanel, 0, "Assigned Doctor:", doctorCombo);
+        addQueueFormRow(queuePanel, 1, "Priority:", priorityCombo);
+
+        JPanel content = new JPanel();
+        content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
+        content.setBorder(BorderFactory.createEmptyBorder(15, 18, 15, 18));
+        patientPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        queuePanel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        content.add(patientPanel);
+        content.add(Box.createVerticalStrut(15));
+        content.add(queuePanel);
+
+        JScrollPane scrollPane = new JScrollPane(content);
+        scrollPane.setBorder(null);
+        scrollPane.setHorizontalScrollBarPolicy(
+                JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        scrollPane.setPreferredSize(new Dimension(540, 350));
+
+        JDialog dialog = new JDialog(
+                SwingUtilities.getWindowAncestor(this),
+                "Add Patient to Queue",
+                Dialog.ModalityType.APPLICATION_MODAL);
+        dialog.setLayout(new BorderLayout(10, 10));
+        dialog.add(scrollPane, BorderLayout.CENTER);
+
+        JButton saveButton = new JButton("Add to Queue");
+        JButton cancelButton = new JButton("Cancel");
+
+        JPanel buttonPanel = new JPanel(
+                new FlowLayout(FlowLayout.RIGHT, 10, 10));
+        buttonPanel.setBorder(
+                BorderFactory.createEmptyBorder(0, 10, 5, 15));
+        buttonPanel.add(cancelButton);
+        buttonPanel.add(saveButton);
+        dialog.add(buttonPanel, BorderLayout.SOUTH);
+
+        loadButton.setToolTipText(
+                "Enter a patient ID to retrieve their saved information.");
+
         loadButton.addActionListener(e -> {
-            String pid = idField.getText().trim();
-            if (pid.isEmpty()) {
+            String patientId = idField.getText().trim();
+
+            if (patientId.isEmpty()) {
                 showError("Enter a Patient ID first.");
+                idField.requestFocusInWindow();
                 return;
             }
+
             try {
-                Patient patient = queueService.findPatientById(pid);
+                Patient patient = queueService.findPatientById(patientId);
                 nameField.setText(patient.getName());
                 phoneField.setText(patient.getPhone());
-                genderComboBox.setSelectedItem(patient.getGender());
+                genderCombo.setSelectedItem(patient.getGender());
+
+                JOptionPane.showMessageDialog(
+                        dialog,
+                        "Existing patient loaded successfully.",
+                        "Patient Found",
+                        JOptionPane.INFORMATION_MESSAGE);
             } catch (Exception ex) {
                 showError(ex.getMessage());
             }
         });
 
-        JPanel idPanel = new JPanel(new BorderLayout(5, 0));
-        idPanel.add(idField, BorderLayout.CENTER);
-        idPanel.add(loadButton, BorderLayout.EAST);
-
-        JPanel panel = new JPanel(new GridLayout(0, 2, 8, 8));
-        panel.add(new JLabel("Patient ID:"));
-        panel.add(idPanel);
-        panel.add(new JLabel("Name:"));
-        panel.add(nameField);
-        panel.add(new JLabel("Phone:"));
-        panel.add(phoneField);
-        panel.add(new JLabel("Gender:"));
-        panel.add(genderComboBox);
-        panel.add(new JLabel("Doctor:"));
-        panel.add(doctorCombo);
-        panel.add(new JLabel("Priority:"));
-        panel.add(priorityCombo);
-
-        int result = JOptionPane.showConfirmDialog(
-                this, panel, "Add Patient to Queue",
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
-
-        if (result != JOptionPane.OK_OPTION) {
-            return;
-        }
-
-        try {
-            String patientId = idField.getText().trim();
-            String name = nameField.getText().trim();
-            String phone = phoneField.getText().trim();
-            Gender gender = (Gender) genderComboBox.getSelectedItem();
-            Doctor selectedDoctor = (Doctor) doctorCombo.getSelectedItem();
-
-            if (selectedDoctor == null) {
-                throw new IllegalArgumentException("Please select a doctor.");
-            }
-            QueueEntry entry;
-
-            boolean existing;
+        saveButton.addActionListener(e -> {
             try {
-                queueService.findPatientById(patientId);
-                existing = true;
-            } catch (Exception e) {
-                existing = false;
-            }
+                String patientId = idField.getText().trim();
+                String name = nameField.getText().trim();
+                String phone = phoneField.getText().trim();
 
-            if (existing) {
-                entry = queueService.addToQueue(
-                        loggedInUser, patientId, selectedDoctor.getId(),
-                        (PriorityLevel) priorityCombo.getSelectedItem());
-            } else {
-                entry = queueService.registerAndQueue(
-                        loggedInUser, patientId, name, phone, gender,
-                        selectedDoctor.getId(),
-                        (PriorityLevel) priorityCombo.getSelectedItem());
-            }
+                Gender selectedGender = (Gender) genderCombo.getSelectedItem();
+                Doctor selectedDoctor = (Doctor) doctorCombo.getSelectedItem();
+                PriorityLevel selectedPriority = (PriorityLevel) priorityCombo.getSelectedItem();
 
-            JOptionPane.showMessageDialog(this, "Patient added to queue.");
-            refresh();
-        } catch (Exception e) {
-            showError(e.getMessage());
-        }
+                if (patientId.isEmpty()) {
+                    throw new IllegalArgumentException(
+                            "Patient ID is required.");
+                }
+                if (selectedDoctor == null) {
+                    throw new IllegalArgumentException(
+                            "Please select a doctor.");
+                }
+                if (selectedPriority == null) {
+                    throw new IllegalArgumentException(
+                            "Please select a priority level.");
+                }
+
+                boolean existingPatient;
+                try {
+                    queueService.findPatientById(patientId);
+                    existingPatient = true;
+                } catch (Exception ex) {
+                    existingPatient = false;
+                }
+
+                if (existingPatient) {
+                    queueService.addToQueue(
+                            loggedInUser,
+                            patientId,
+                            selectedDoctor.getId(),
+                            selectedPriority);
+                } else {
+                    if (name.isEmpty()) {
+                        throw new IllegalArgumentException(
+                                "Patient name is required.");
+                    }
+                    if (phone.isEmpty()) {
+                        throw new IllegalArgumentException(
+                                "Patient phone is required.");
+                    }
+                    if (selectedGender == null) {
+                        throw new IllegalArgumentException(
+                                "Please select a gender.");
+                    }
+
+                    queueService.registerAndQueue(
+                            loggedInUser,
+                            patientId,
+                            name,
+                            phone,
+                            selectedGender,
+                            selectedDoctor.getId(),
+                            selectedPriority);
+                }
+
+                JOptionPane.showMessageDialog(
+                        dialog,
+                        "Patient added to queue successfully!",
+                        "Success",
+                        JOptionPane.INFORMATION_MESSAGE);
+
+                dialog.dispose();
+                refresh();
+
+            } catch (Exception ex) {
+                JOptionPane.showMessageDialog(
+                        dialog,
+                        ex.getMessage(),
+                        "Unable to Add Patient",
+                        JOptionPane.ERROR_MESSAGE);
+            }
+        });
+
+        cancelButton.addActionListener(e -> dialog.dispose());
+
+        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        dialog.getRootPane().setDefaultButton(saveButton);
+        dialog.pack();
+        dialog.setSize(590, 470);
+        dialog.setLocationRelativeTo(this);
+        dialog.setVisible(true);
+    }
+
+    private JPanel createQueueFormSection(String title) {
+        JPanel panel = new JPanel(new GridBagLayout());
+        panel.setBorder(
+                BorderFactory.createCompoundBorder(
+                        BorderFactory.createTitledBorder(title),
+                        BorderFactory.createEmptyBorder(10, 12, 10, 12)));
+        return panel;
+    }
+
+    private void addQueueFormRow(
+            JPanel panel, int row, String label, Component component) {
+
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.gridy = row;
+        gbc.insets = new Insets(7, 5, 7, 10);
+        gbc.anchor = GridBagConstraints.WEST;
+
+        gbc.gridx = 0;
+        gbc.weightx = 0;
+        gbc.fill = GridBagConstraints.NONE;
+        panel.add(new JLabel(label), gbc);
+
+        gbc.gridx = 1;
+        gbc.weightx = 1;
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+        panel.add(component, gbc);
     }
 
     private void callNext() {
@@ -317,7 +425,8 @@ public class PatientQueuePanel extends JPanel implements Refreshable, QueueObser
     private void completeEntry() {
 
         QueueEntry entry = getSelectedEntry();
-        if (entry == null) return;
+        if (entry == null)
+            return;
 
         try {
             consultationService.completeConsultation(loggedInUser, entry.getId());
@@ -330,12 +439,14 @@ public class PatientQueuePanel extends JPanel implements Refreshable, QueueObser
     private void cancelEntry() {
 
         QueueEntry entry = getSelectedEntry();
-        if (entry == null) return;
+        if (entry == null)
+            return;
 
         int choice = JOptionPane.showConfirmDialog(
                 this, "Cancel this queue entry?",
                 "Confirm Cancel", JOptionPane.YES_NO_OPTION);
-        if (choice != JOptionPane.YES_OPTION) return;
+        if (choice != JOptionPane.YES_OPTION)
+            return;
 
         try {
             queueService.cancelEntry(loggedInUser, entry.getId());
@@ -348,12 +459,14 @@ public class PatientQueuePanel extends JPanel implements Refreshable, QueueObser
     private void markNoShow() {
 
         QueueEntry entry = getSelectedEntry();
-        if (entry == null) return;
+        if (entry == null)
+            return;
 
         int choice = JOptionPane.showConfirmDialog(
                 this, "Mark this patient as no-show?",
                 "Confirm No Show", JOptionPane.YES_NO_OPTION);
-        if (choice != JOptionPane.YES_OPTION) return;
+        if (choice != JOptionPane.YES_OPTION)
+            return;
 
         try {
             queueService.markNoShow(loggedInUser, entry.getId());
